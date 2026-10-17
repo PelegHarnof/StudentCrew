@@ -1,0 +1,10 @@
+{
+  "prompt": "Replace this with the exact feature, scope, and acceptance criteria.",
+  "checks": [
+    {
+      "name": "replace-with-real-project-acceptance-check",
+      "argv": ["python3", "-c", "raise SystemExit('Configure real project acceptance checks before running')"],
+      "timeout_s": 60
+    }
+  ]
+}
