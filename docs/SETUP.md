@@ -51,12 +51,12 @@ Vendor scripts are downloaded over HTTPS with `curl` (20 s to connect, 300 s lim
 
 | Environment | What exists | Verified |
 | --- | --- | --- |
-| macOS | POSIX setup and launchers | Full crew workflow live-tested on the maintainer's Mac (Apple Silicon). Setup was exercised there with isolated fake tools and installers only; no clean-machine install yet |
+| macOS | POSIX setup and launchers | Full crew workflow live-tested (Apple Silicon). Setup was exercised there with isolated fake tools and installers only; no clean-machine install yet |
 | Linux | Same POSIX setup | CI fixture tests (Ubuntu). No real agent workflow on Linux yet |
 | Windows via WSL 2 | The Linux route | Not run end to end yet |
 | Native Windows | `bin\*.cmd` launchers, `bin\setup.ps1`, Windows file locking and process checks | CI fixture tests and launcher smoke checks only. Experimental |
 
-The CI matrix (macOS, Ubuntu and Windows on Python 3.11 and 3.13) runs fixture tests with a fake Herdr. It does not show that a real installed stack or a live agent works on those systems.
+The CI matrix (macOS, Ubuntu and Windows on Python 3.11 and 3.13) runs fixture tests with a fake Herdr. It does not show that a real installed stack or a live agent works on those systems. Details: [LIVE_RESULTS.md](LIVE_RESULTS.md).
 
 ### WSL 2
 
