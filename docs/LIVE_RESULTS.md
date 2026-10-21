@@ -5,8 +5,8 @@ Updated 2026-10-21. Results below distinguish execution from inspection. Raw rep
 | Check | Result | Evidence or limit |
 | --- | --- | --- |
 | Herdr environment and `crew doctor` | Passed | macOS, Herdr 0.9.5; configured CLIs found |
-| Existing pytest suite | Passed | 13 tests, most recently 3.52 s at merge commit `df1befa` |
-| Latest CI | Passed | [Run 39633231964](https://github.com/PelegHarnof/StudentCrew/actions/runs/39633231964) on `df1befa` (Python 3.11 and 3.13) |
+| Existing pytest suite | Passed | 13 tests in all six CI jobs (Ubuntu, macOS, Windows × Python 3.11, 3.13) at code commit `45791a5`; earlier 3.52 s locally at merge commit `df1befa` |
+| Latest CI | Passed | [Run 39679191824](https://github.com/PelegHarnof/StudentCrew/actions/runs/39679191824) on `45791a5`, 6/6 jobs. Fixture scope only: tests with a fake Herdr, shell/PowerShell syntax, launcher and process-liveness checks and a setup check-only run; no real installers or live agents |
 | AGY live file check | Passed | Exact `OK` file and `DONE`, after owner folder trust (before automatic worktree trust) |
 | Kiro live file check | Passed | Exact `OK` file and `DONE`, after write and verification approvals. This used the earlier profile without `--trust-all-tools` |
 | Coordinator crew commands | Passed with approved access | Default sandbox denied worktree/socket access; approved execution launched the worker |
