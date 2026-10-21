@@ -2,18 +2,27 @@
 
 StudentCrew coordinates external coding agents. Their tools can read files, run commands and change repositories according to their configured permissions. Isolated worktrees protect concurrent edits; they are not a security sandbox.
 
-## Local information
+## Supported versions
 
-Keep credentials in the agents' supported authentication stores. Keep environment files, screenshots, local databases, raw reports and personal overrides in the ignored `private/`, `local/`, `state/`, `.crew/` or `config/agents.local.json` locations as appropriate.
+StudentCrew runs from a source checkout and publishes no packaged releases. Security fixes go to the latest commit on `main`; other branches and older versions are not maintained. Update your checkout before reporting.
 
-Do not include secrets in task briefs, tracked configuration, issues or terminal screenshots. Git history can retain files after deletion. If a credential is exposed, revoke it at the provider and coordinate any history cleanup with the owner; do not silently rewrite history.
+## Reporting a vulnerability
 
-## Permissions and notifications
+Report vulnerabilities privately, not in a public issue:
 
-The `kiro` profile runs with `--trust-all-tools` by the owner's explicit decision, so Kiro does not ask before running tools. AGY and Codex profiles retain their normal approval behavior; `agy-unattended` needs the owner's yes per task. Do not automatically answer an unexpected folder, sign-in or tool prompt.
+1. If the repository's **Security** tab offers **Report a vulnerability**, use it. This is GitHub's [private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability).
+2. If that option is not shown, open an issue that asks for a private contact and says only that you have a security report. Don't include details, logs or reproduction steps.
 
-Notification delivery through a terminal input may interact with an unsent draft. Draft preservation is not yet verified. Treat the `codex-queue` transport as requiring a real compatibility check with the coordinator session before relying on it.
+Never put credentials, tokens or private data in an issue, pull request or report attachment. If a secret has been exposed, revoke it at the provider first.
 
-## Reporting
+## Defaults to be aware of
 
-While this repository is private, report security concerns directly to its owner through an existing private channel. Do not post credentials or sensitive reproduction data in an issue. Before public release, enable and document GitHub private vulnerability reporting and a supported-version policy.
+- The `kiro` profile runs with `--trust-all-tools`, so Kiro runs commands and edits files without per-tool confirmation. To restore approvals, override the profile in `config/agents.local.json` (see the README).
+- AGY keeps its tool approvals. StudentCrew registers each exact crew worktree as a trusted AGY folder; this skips only the folder-trust dialog ([details](docs/AGY_TRUST.md)). The `agy-unattended` profile skips tool approvals and should be used only with explicit consent per task.
+- Codex keeps its own sandbox.
+- Notifications are typed into the coordinator's terminal input. Whether an unsent draft there is preserved is not verified, including for the `codex-queue` transport.
+- Don't answer an unexpected folder, sign-in or tool prompt automatically.
+
+## Local data
+
+Keep credentials in the agents' own authentication stores. Keep environment files, screenshots, local databases, raw reports and personal overrides in the ignored `private/`, `local/`, `state/`, `.crew/` or `config/agents.local.json` locations. Don't put secrets in task briefs or tracked configuration. Deleting a file does not remove it from Git history.

@@ -13,7 +13,7 @@ python -m pytest -q
 
 On Windows, activate with `.venv\Scripts\activate` and use `".[dev]"` with double quotes.
 
-The suite uses temporary Git repositories, a fake Herdr (`CREW_HERDR`) and isolated `CREW_HOME`, `CREW_WORKTREES`, `AGY_SETTINGS_PATH` and `CREW_PRIVATE_DIR` locations. It does not need signed-in agents, subscriptions or API keys, and new tests must not touch your real Herdr session or agent settings. CI runs the same tests on Ubuntu, macOS and Windows with Python 3.11 and 3.13, plus shell and PowerShell syntax checks and launcher smoke runs. It runs for pushes to `main`, `slim` and `crew/**` branches and for pull requests. These are fixture checks, not live agent or clean-install runs.
+The suite uses temporary Git repositories, a fake Herdr (`CREW_HERDR`) and isolated `CREW_HOME`, `CREW_WORKTREES`, `AGY_SETTINGS_PATH` and `CREW_PRIVATE_DIR` locations. It does not need signed-in agents, accounts or API keys, and new tests must not touch your real Herdr session or agent settings. CI runs the same tests on Ubuntu, macOS and Windows with Python 3.11 and 3.13, plus shell and PowerShell syntax checks and launcher smoke runs. It runs for pushes to `main`, `slim` and `crew/**` branches and for pull requests. These are fixture checks, not live agent or clean-install runs.
 
 The editable install is for development tools. At runtime, the `bin/` launchers pick a Python 3.11+ (see [docs/SETUP.md](docs/SETUP.md)) and read `config/` and `prompts/` from the checkout, so a standalone wheel is not a supported setup.
 
@@ -29,8 +29,8 @@ The editable install is for development tools. At runtime, the `bin/` launchers 
 - Herdr is the runtime and messaging engine.
 - Each worker owns a worktree and writes a durable report.
 - The watcher wakes the coordinator on events; it must not add periodic model check-ins.
-- Every build gets a fresh review, and the owner approves the merge. Workers don't push or open PRs; after an approved merge and passing checks, the coordinator pushes by default.
-- Permission changes need the owner's explicit decision. The Kiro `--trust-all-tools` default is one such decision; don't extend it to other profiles.
+- Every build gets a fresh review, and the user approves the merge. Workers don't push or open PRs; the coordinator pushes only with the user's permission and never force-pushes.
+- Permission defaults change only by an explicit maintainer decision. The Kiro `--trust-all-tools` default is one such decision; don't extend it to other profiles.
 - Preserve history, uncommitted edits, private local data and existing agent sessions.
 
 ## Working with the crew
@@ -47,4 +47,4 @@ Open: questions, risks, follow-ups (or "none")
 
 Use the same points in any change description: the problem, the resulting behavior, how you verified it and what remains open.
 
-Keep credentials, `.env` files, raw terminal captures and personal evidence out of tracked files. They belong in the ignored `state/`, `.crew/`, `private/` or `config/agents.local.json` locations. See [SECURITY.md](SECURITY.md).
+Keep credentials, `.env` files, raw terminal captures and local evidence out of tracked files. They belong in the ignored `state/`, `.crew/`, `private/` or `config/agents.local.json` locations. See [SECURITY.md](SECURITY.md).

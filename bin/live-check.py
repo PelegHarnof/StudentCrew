@@ -3,7 +3,7 @@
 
 Run it from a plain shell pane inside Herdr (not from inside Codex):
 
-    ./bin/live-check            # AGY only (free tier)
+    ./bin/live-check            # AGY only
     ./bin/live-check --kiro     # also Kiro (spends a few credits)
 
 For each agent it opens a tab in a throwaway repo, starts the agent with the
