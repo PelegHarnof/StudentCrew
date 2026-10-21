@@ -35,6 +35,7 @@ The documented editable installation passed in a fresh project-local environment
 2. Detect kiro-cli's trust-all startup confirmation instead of relying on Herdr's ready state, which reported ready at that screen.
 3. Verify a draft-safe notification transport and repeat the unsent-draft test with the owner present.
 4. Rerun the modified live-check script end to end; verify repeat runs and blocked-tab handling.
-5. Exercise setup on a clean machine; Linux remains unverified with real agents.
+5. Exercise `bin/setup --install` on clean macOS, Linux, WSL 2 and native Windows machines; so far it has only run against isolated fake tools and installers. Linux, WSL and native Windows remain unverified with real agents.
+6. Restart the coordinator in a new pane and run `crew rebind` against a live watcher, and run a real two-project task pair through `crew merge`; both were verified only with a fake Herdr.
 
 See [release readiness](RELEASE_READINESS.md) before changing repository visibility.

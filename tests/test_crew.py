@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import textwrap
@@ -85,9 +86,13 @@ class Fake:
 
 @pytest.fixture
 def env(tmp_path, monkeypatch):
-    fake = tmp_path / "herdr"
-    fake.write_text(FAKE_HERDR)
-    fake.chmod(0o755)
+    if os.name == "nt":  # Windows cannot run an extensionless script; crew runs a .py fake with Python
+        fake = tmp_path / "herdr.py"
+        fake.write_text(FAKE_HERDR)
+    else:
+        fake = tmp_path / "herdr"
+        fake.write_text(FAKE_HERDR)
+        fake.chmod(0o755)
     state = tmp_path / "herdr.json"
     state.write_text(json.dumps({"tabs": 0, "agents": {
         "coordinator": {"name": "coordinator", "pane_id": "w1:p0", "agent_status": "idle", "completion_seq": 0}},
@@ -98,7 +103,7 @@ def env(tmp_path, monkeypatch):
         for src in (ROOT / folder).iterdir():
             dest = crew_home / folder / src.name
             dest.parent.mkdir(exist_ok=True)
-            dest.write_text(src.read_text())
+            shutil.copyfile(src, dest)
     repo = tmp_path / "app"
     repo.mkdir()
     for cmd in (["init", "-q", "-b", "main"], ["config", "user.email", "t@example.com"], ["config", "user.name", "t"]):
@@ -112,6 +117,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("CREW_WORKTREES", str(tmp_path / "worktrees"))
     monkeypatch.setenv("CREW_NO_AUTOWATCH", "1")
     monkeypatch.setenv("AGY_SETTINGS_PATH", str(tmp_path / "gemini-settings.json"))
+    monkeypatch.setenv("CREW_PRIVATE_DIR", str(tmp_path / "private"))
     monkeypatch.setenv("HERDR_ENV", "1")
     monkeypatch.setenv("HERDR_PANE_ID", "w1:p0")
     from student_crew import crew
@@ -195,7 +201,8 @@ def test_scout_finish_wakes_coordinator_directly(env):
     task = crew.spawn("map-auth", "agy", str(repo), "scout", "Map the auth flow")
     write_report(task); fake.finish("crew-map-auth"); crew.tick("w1:p0", crew.config())
     assert crew.load("map-auth")["phase"] == "reported"
-    assert "map-auth (agy scout) finished" in coordinator_messages(fake)[0]
+    assert "map-auth (agy scout, " in coordinator_messages(fake)[0]
+    assert f"{crew.project_label(task['repo'])} -> main) finished" in coordinator_messages(fake)[0]
     assert not crew.task_file("map-auth-r").exists()
 
 

@@ -8,7 +8,7 @@ The repository remains **private**. Preparing the files below is not authorizati
 - Credits and links for Kun Chen, Herdr and the external tools.
 - MIT license for original StudentCrew code, contribution guidance and security notes.
 - No third-party runtime Python dependencies.
-- Minimal CI for existing tests, with fixed action commits and read-only repository access.
+- CI for existing tests on Ubuntu, macOS and Windows (Python 3.11/3.13), with fixed action commits and read-only repository access.
 - Local-only state, credentials, build artifacts and personal overrides excluded from Git.
 - Honest live-validation results and known limitations.
 
@@ -22,7 +22,7 @@ The repository remains **private**. Preparing the files below is not authorizati
 - [ ] Repeat a credential and personal-data review across the exact history and files to be published; preserve any required third-party notices.
 - [x] Permission defaults confirmed by the owner: automatic AGY worktree trust (live-probed, tool approvals unchanged) and Kiro `--trust-all-tools`.
 - [ ] Detect kiro-cli's trust-all startup confirmation; Herdr currently reports ready at that screen.
-- [ ] Exercise the documented setup on a clean machine; live Linux support remains unverified.
+- [ ] Exercise `bin/setup --install` on clean macOS, Linux, WSL 2 and native Windows machines; it has only run against fake tools so far, and live Linux/Windows support remains unverified.
 - [ ] Enable private vulnerability reporting and document supported versions.
 - [ ] Obtain the owner's explicit decision to change visibility. Keep it private until then.
 

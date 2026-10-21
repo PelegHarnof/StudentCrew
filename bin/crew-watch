@@ -1,0 +1,11 @@
+#!/bin/sh
+# Typed into the crew:watch Herdr tab by `crew spawn`. Its inputs arrive as
+# environment variables (herdr tab create --env), never in the typed command.
+set -eu
+_crew_bin=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+if [ -z "${CREW_WATCH_PYTHON:-}" ]; then
+  . "$_crew_bin/_python.sh"
+  crew_find_python || { crew_python_missing; exit 2; }
+  CREW_WATCH_PYTHON=$CREW_PY
+fi
+exec "$CREW_WATCH_PYTHON" "$_crew_bin/crew.py" watch --coordinator "${CREW_WATCH_COORDINATOR:?CREW_WATCH_COORDINATOR is not set}"

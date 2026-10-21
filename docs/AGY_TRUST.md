@@ -7,6 +7,8 @@ StudentCrew automatically registers newly created git worktrees in Google Antigr
 - **Crew-created worktrees only**: Automatic registration applies strictly to worktrees created and managed by StudentCrew—including worker branches (`crew/<id>`), external repositories passed via `--repo`, and automatic review runs.
 - **Standalone AGY untouched**: Invoking `agy` manually or independently in outside repositories or directories retains standard AGY behavior; StudentCrew does not modify settings for non-Crew folders.
 - **Per-worktree trust**: StudentCrew records only the concrete, canonical worktree path (`Path.resolve()`). It never registers wildcards, entire parent directories, home directories, or root.
+- **Same path for Herdr and AGY**: new worktrees are created under the resolved `CREW_WORKTREES` folder, so the cwd Herdr gives the agent's tab is exactly the path that was trusted, even if that folder is reached through a symlink. This was checked with a symlinked folder in an isolated fixture, not in a live AGY run.
+- **Entries stay**: `crew done` does not remove a worktree's entry from `trustedWorkspaces`; the path no longer exists afterwards.
 
 ## Tool Permissions & Sandboxing
 
@@ -20,9 +22,9 @@ StudentCrew automatically registers newly created git worktrees in Google Antigr
   ```
   ~/.gemini/antigravity-cli/settings.json
   ```
-  specifically under the `trustedWorkspaces` array.
+  (`%USERPROFILE%\.gemini\antigravity-cli\settings.json` on Windows), specifically under the `trustedWorkspaces` array.
 - **Safe updates & permissions**:
-  - Updates are atomic: replacement files are created securely with private `0o600` permissions via `tempfile.mkstemp` (sibling temporary names), adjusted to match original permissions via `fchmod` before writing content, flushed and fsynced, and replaced atomically.
+  - Updates are atomic: replacement files are created via `tempfile.mkstemp` (sibling temporary names), flushed and fsynced, and replaced atomically. On macOS/Linux they start as `0o600` and are set to the original file's mode with `fchmod` before writing. Windows has no such modes: the file inherits its folder's ACL, and a replacement can be retried briefly if another program holds the file open.
   - Temporary files are guaranteed to be cleaned up on failure.
   - Existing file permissions (e.g. `0o600`) are preserved.
   - Concurrent StudentCrew writers are serialized using an exclusive file lock (`settings.json.lock`).
@@ -33,7 +35,8 @@ StudentCrew automatically registers newly created git worktrees in Google Antigr
     ```
     state/private/agy-trust-backups/<timestamp>Z-settings.json
     ```
-  - Backups are created securely with private permissions (`0o600`) via `tempfile.mkstemp`, flushed/fsynced, and stored in ignored private Crew state (`state/` is git-ignored).
+  - Backups are created via `tempfile.mkstemp`, flushed/fsynced, and stored in ignored private Crew state (`state/` is git-ignored) with `0o600` permissions on macOS/Linux.
+  - On native Windows, chmod cannot make a file private, so backups go to `%LOCALAPPDATA%\StudentCrew\private\agy-trust-backups\` instead. They are only as private as that per-user profile folder's ACL (normally your account, SYSTEM and Administrators); StudentCrew does not set ACLs. `CREW_PRIVATE_DIR` overrides the location on any platform.
   - Backups are never committed to git or exposed in task reports.
 
 ## Configuration & Opt-out
@@ -52,7 +55,7 @@ When disabled, AGY starts with standard behavior and Herdr/the watcher will repo
 
 ## Concurrency Note
 
-StudentCrew uses POSIX file locking (`fcntl.flock`) on `settings.json.lock` to serialize concurrent Crew workers updating `settings.json`.
+StudentCrew locks `settings.json.lock` to serialize concurrent Crew workers updating `settings.json`: `fcntl.flock` on macOS/Linux (waits as long as needed), and on native Windows `msvcrt.locking` on the file's first byte, waiting at most 30 seconds before failing with an error. The Windows path is covered by CI fixture tests, not by a live AGY run.
 
 Under the lock, StudentCrew snapshots the exact bytes of `settings.json` (or notes its absence). Immediately before replacing the target file, StudentCrew verifies that the current target still matches that snapshot byte-for-byte (or remains absent for initial creation). If an uncoordinated external writer modified or created the file during registration, StudentCrew aborts clearly to prevent lost updates.
 

@@ -11,13 +11,15 @@ python -m pip install -e '.[dev]'
 python -m pytest -q
 ```
 
-The suite uses temporary Git repositories, a fake Herdr (`CREW_HERDR`) and isolated `CREW_HOME`, `CREW_WORKTREES` and `AGY_SETTINGS_PATH` locations. It does not need signed-in agents, subscriptions or API keys, and new tests must not touch your real Herdr session or agent settings. CI runs the same tests on Python 3.11 and 3.13, plus `sh -n bin/coordinator`.
+On Windows, activate with `.venv\Scripts\activate` and use `".[dev]"` with double quotes.
 
-The editable install is for development tools. At runtime, `bin/coordinator` and `bin/crew` read `config/` and `prompts/` from the checkout, so a standalone wheel is not a supported setup.
+The suite uses temporary Git repositories, a fake Herdr (`CREW_HERDR`) and isolated `CREW_HOME`, `CREW_WORKTREES`, `AGY_SETTINGS_PATH` and `CREW_PRIVATE_DIR` locations. It does not need signed-in agents, subscriptions or API keys, and new tests must not touch your real Herdr session or agent settings. CI runs the same tests on Ubuntu, macOS and Windows with Python 3.11 and 3.13, plus shell and PowerShell syntax checks and launcher smoke runs. It runs for pushes to `main`, `slim` and `crew/**` branches and for pull requests. These are fixture checks, not live agent or clean-install runs.
+
+The editable install is for development tools. At runtime, the `bin/` launchers pick a Python 3.11+ (see [docs/SETUP.md](docs/SETUP.md)) and read `config/` and `prompts/` from the checkout, so a standalone wheel is not a supported setup.
 
 ## Checking a change
 
-- **Launcher** (`bin/coordinator`): also run `sh -n bin/coordinator`.
+- **Launchers and setup** (`bin/`): run `sh -n` on each POSIX script and `./bin/setup` (check only). Setup changes must be exercised with fake tools and installers on an isolated PATH; never run real installers on your machine just to test setup. Keep the `.cmd` files CRLF (`.gitattributes` enforces it).
 - **Python behavior**: run the existing suite. Add a test only when it covers the behavior you changed; don't generate large suites for small edits.
 - **Live agent workflow**: exercise it for real inside Herdr (for example `./bin/live-check`, or a scratch-repo `crew spawn`) and record what you ran and saw, including any prompts you answered. `./bin/live-check --kiro` spends Kiro credits and runs Kiro with all tools trusted.
 - **Docs only**: check local links and commands against the code. Don't claim a live pass from reading source.

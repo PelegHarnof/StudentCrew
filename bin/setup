@@ -1,0 +1,146 @@
+#!/bin/sh
+# StudentCrew setup for macOS, Linux and WSL 2. See docs/SETUP.md.
+#
+#   ./bin/setup                  local check and plan; changes nothing
+#   ./bin/setup --install        show the plan, ask once, install, recheck
+#   ./bin/setup --install --yes  accept the shown plan without asking
+#
+# This bootstrap works before Python exists. It finds a Python >= 3.11 exactly like
+# the other launchers (bin/_python.sh) and hands over to bin/setup.py. Without one,
+# it reports what it can and plans only the Python step; the full check and any
+# further installs follow once Python runs (asking again unless --yes was given).
+set -eu
+_crew_bin=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+. "$_crew_bin/_python.sh"
+
+if crew_find_python; then
+  exec "$CREW_PY" "$_crew_bin/setup.py" "$@"
+fi
+
+install=0
+yes=0
+for arg in "$@"; do
+  case "$arg" in
+    --install) install=1 ;;
+    --yes | -y) yes=1 ;;
+    -h | --help) sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) echo "setup: unknown option $arg" >&2; exit 2 ;;
+  esac
+done
+if [ "$yes" = 1 ] && [ "$install" = 0 ]; then
+  echo "setup: --yes only applies together with --install; nothing was installed" >&2
+  exit 2
+fi
+
+os=$(uname -s 2>/dev/null || echo unknown)
+mode="check only; nothing is downloaded or changed"
+[ "$install" = 1 ] && mode=install
+echo "StudentCrew setup · $os $(uname -m 2>/dev/null) · $mode"
+echo
+echo "Python          missing        StudentCrew needs Python 3.11 or newer"
+for name in python3 python3.14 python3.13 python3.12 python3.11 python; do
+  path=$(command -v "$name" 2>/dev/null) || continue
+  case "$path" in /*) ;; *) continue ;; esac
+  if crew_apple_stub "$path"; then
+    echo "                - $path is Apple's stub; Command Line Tools are not installed (not run)"
+  else
+    version=$("$path" -c 'import sys; print("%d.%d.%d" % sys.version_info[:3])' 2>/dev/null) || version="does not run"
+    echo "                - $path: $version (too old or not working)"
+  fi
+done
+echo
+echo "The full check of Git, Herdr, Codex, Kiro CLI and AGY runs once Python is available. On PATH now:"
+for tool in git herdr codex kiro-cli agy; do
+  path=$(command -v "$tool" 2>/dev/null) || path="not found"
+  if crew_apple_stub "$path"; then path="$path (Apple's stub; not run)"; fi
+  echo "                - $tool: $path"
+done
+
+# Choose the Python route: an existing Homebrew on macOS, or the distribution's own
+# packages on Linux (queried from the local package index only). No third-party
+# repositories, no Homebrew bootstrap, no replacement of the system python3.
+route=""
+source_url=""
+manual="Install Python 3.11 or newer (3.13 is the CI-tested line) from https://www.python.org/downloads/, then rerun ./bin/setup."
+sudo=""
+if [ "$(id -u 2>/dev/null || echo 1)" != 0 ]; then
+  if command -v sudo >/dev/null 2>&1; then sudo="sudo "; else sudo="none"; fi
+fi
+case "$os" in
+  Darwin)
+    manual="Install Python 3.13 with the official installer from https://www.python.org/downloads/macos/, then rerun ./bin/setup."
+    if command -v brew >/dev/null 2>&1; then
+      route="brew install python@3.13"
+      source_url="https://formulae.brew.sh/formula/python@3.13 (your existing Homebrew)"
+    fi
+    ;;
+  Linux)
+    manual="Install Python 3.11 or newer from your distribution's packages (see https://docs.python.org/3/using/unix.html), then rerun ./bin/setup."
+    if [ "$sudo" = none ]; then
+      :
+    elif command -v apt-get >/dev/null 2>&1; then
+      for v in 3.13 3.12 3.11; do
+        if apt-cache show "python$v" >/dev/null 2>&1; then route="${sudo}apt-get install -y python$v"; break; fi
+      done
+    elif command -v dnf >/dev/null 2>&1; then
+      for v in 3.13 3.12 3.11; do
+        if dnf -C -q list --available "python$v" >/dev/null 2>&1; then route="${sudo}dnf install -y python$v"; break; fi
+      done
+    elif command -v pacman >/dev/null 2>&1; then
+      route="${sudo}pacman -S --needed --noconfirm python"
+    fi
+    [ -n "$route" ] && source_url="your distribution's package repositories"
+    ;;
+  *)
+    manual="$os is not a supported platform for bin/setup. On Windows use bin\\setup.cmd, or WSL 2."
+    ;;
+esac
+
+echo
+echo "Plan:"
+if [ -z "$route" ]; then
+  echo "  1. Install Python: manual step. $manual"
+  echo
+  echo "Nothing was changed. Not checked by setup: sign-in, the Herdr server and the crew workflow; see docs/SETUP.md."
+  exit 1
+fi
+echo "  1. Install Python"
+echo "     run:     $route"
+echo "     source:  $source_url"
+echo "     then:    setup continues with the full check and shows any further installs$( [ "$yes" = 1 ] || printf ' for a separate confirmation')"
+if [ "$install" = 0 ]; then
+  echo
+  echo "Nothing was changed. Run ./bin/setup --install to apply the plan, or: $manual"
+  exit 1
+fi
+if [ "$yes" = 0 ]; then
+  if [ ! -t 0 ]; then
+    echo
+    echo "Not confirmed: no terminal to ask. Re-run with --install --yes to accept this plan. No changes made."
+    exit 1
+  fi
+  printf '\nInstall Python now? [y/N] '
+  read -r answer || answer=""
+  case "$answer" in
+    y | Y | yes | YES | Yes) ;;
+    *) echo "Declined. No changes made."; exit 1 ;;
+  esac
+fi
+
+echo
+echo "==> $route"
+set -f  # the route is a fixed list of plain words; split it without globbing
+status=0
+$route || status=$?
+set +f
+if [ "$status" != 0 ]; then
+  echo "Python installation failed (exit $status). Nothing else was changed; fix the error above and rerun ./bin/setup." >&2
+  exit 1
+fi
+if crew_find_python; then
+  echo "Python is ready: $CREW_PY"
+  echo
+  exec "$CREW_PY" "$_crew_bin/setup.py" "$@"
+fi
+echo "The package installed, but no Python 3.11+ is on PATH yet. Open a new terminal and rerun ./bin/setup, or set CREW_PYTHON." >&2
+exit 1
