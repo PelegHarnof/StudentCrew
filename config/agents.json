@@ -1,0 +1,28 @@
+{
+  "agents": {
+    "kiro": {
+      "kind": "kiro",
+      "args": ["chat", "--model", "claude-opus-5.5"],
+      "start_timeout_ms": 60000
+    },
+    "agy": {
+      "kind": "agy",
+      "args": ["--model", "gemini-3.8-flash-high", "--effort", "high"],
+      "start_timeout_ms": 60000
+    },
+    "agy-unattended": {
+      "kind": "agy",
+      "args": ["--model", "gemini-3.8-flash-high", "--effort", "high", "--dangerously-skip-permissions"],
+      "start_timeout_ms": 60000
+    }
+  },
+  "reviewer": "agy",
+  "review_builds": true,
+  "poll_seconds": 5,
+  "stale_minutes": 90,
+  "wake": {
+    "mode": "herdr",
+    "codex_thread": null,
+    "desktop_notification": true
+  }
+}

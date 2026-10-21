@@ -1,0 +1,13 @@
+#!/bin/sh
+# Start Codex as the StudentCrew coordinator from a Herdr pane.
+#
+# --no-daemon matters: Codex otherwise attaches to its shared background
+# app-server, which runs commands with the environment of whatever terminal
+# first started it (often not Herdr), so HERDR_ENV/HERDR_PANE_ID go missing.
+set -eu
+if [ "${HERDR_ENV:-}" != 1 ] || [ -z "${HERDR_PANE_ID:-}" ]; then
+  echo "Run this from a shell pane inside Herdr." >&2
+  exit 2
+fi
+cd "$(dirname "$0")/.."
+exec codex --no-daemon "$@"
