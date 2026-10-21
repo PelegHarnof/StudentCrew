@@ -1,8 +1,8 @@
 # Next live integration session
 
-Read `AGENTS.md`, `README.md`, `docs/BUILD_STATUS.md`, and `docs/RUNBOOK.md` first. The implemented foundation and its 50-test validation are complete; real account/transport/permission/telemetry checks remain.
+Read `AGENTS.md`, `README.md`, `docs/BUILD_STATUS.md`, and `docs/RUNBOOK.md` first. The implemented foundation and its 57-test validation are complete; real account/transport/permission/telemetry checks remain.
 
-1. Work from Codex inside a Herdr-managed pane. Verify inherited context; do not set variables to imitate it. Outside that context, stop all live Herdr control while preserving offline work.
+1. Work from Codex inside a Herdr-managed pane. The local `./bin/crew resume-in-herdr` command resumes the existing conversation and supplies the continuation prompt. Verify inherited context again; do not set variables to imitate it. Outside that context, stop all live Herdr control while preserving offline work. Every dispatched role is instructed to load the installed `herdr --skill` once; verify that behavior during live setup rather than assuming skill discovery across worktrees.
 2. Use an isolated synthetic repository under the local private project folder. Do not use the user's later feature as the smoke task. Existing CLI QA fixtures and evidence locations are listed in `private/qa/latest-validation.json`.
 3. Inspect current caller geometry and create only explicitly requested sibling panes without changing focus. Use actual returned IDs. Start the Kiro builder and AGY reviewer through the crew adapter, retaining normal permissions and the pinned models.
 4. Check the real student account identities, model selection, allowance route, remaining quotas, and reset dates using supported native client controls. Do not assume entitlement from plan names or switch to new API billing.

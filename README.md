@@ -6,6 +6,7 @@ A Herdr-native coding crew that uses Codex Plus, Kiro student credits, and Gemin
 
 - [Build status](docs/BUILD_STATUS.md): what works and the next live check.
 - [Runbook](docs/RUNBOOK.md): commands and Herdr worker setup.
+- [Herdr setup](docs/HERDR_SETUP.md): shared skill instructions and one-command conversation handoff.
 - [Benchmark protocol](docs/benchmarks/PROTOCOL.md): the later parallel comparison against Codex alone.
 - [Architecture decision](docs/decisions/2026-10-17-herdr-and-benchmark.md): communication, measurement, and publication.
 - [Development record](docs/BUILDLOG.md): decisions and meaningful failures.

@@ -169,6 +169,47 @@ def test_test_runner_terminates_orphaned_background_children(tmp_path):
     assert not sentinel.exists()
 
 
+def test_cleanup_permission_refusal_cannot_become_a_passing_check(run, monkeypatch):
+    import signal
+    from student_crew.workflow import verify
+    (Path(run.load()["worktree"]) / "app.py").write_text("value = 2\n")
+    def denied(group, sig):
+        if sig == signal.SIGTERM:
+            raise PermissionError("synthetic cleanup refusal")
+        # Conservatively simulate an owned group still present after command exit.
+    monkeypatch.setattr("student_crew.process.os.killpg", denied)
+    checked = verify(run)
+    assert not checked["passed"]
+    assert checked["checks"][0]["exit_code"] is None
+    assert "cleanup is unconfirmed" in checked["checks"][0]["error"]
+
+
+def test_child_termination_gets_a_grace_period_after_leader_exit(monkeypatch):
+    import signal
+    from student_crew.process import _stop_group
+    signals = []
+    probes = 0
+    def killpg(group, sig):
+        nonlocal probes
+        signals.append(sig)
+        if sig == 0:
+            probes += 1
+            if probes >= 2:
+                raise ProcessLookupError()
+        if sig == signal.SIGKILL:
+            pytest.fail("A group that exits during grace must not receive SIGKILL")
+    class ExitedLeader:
+        pid = 123456
+        def poll(self):
+            return 0
+        def wait(self, **kwargs):
+            return 0
+    monkeypatch.setattr("student_crew.process.os.killpg", killpg)
+    _stop_group(ExitedLeader())
+    assert signals[0] == signal.SIGTERM
+    assert probes >= 2
+
+
 def test_free_text_cannot_enter_public_status_field(run, tmp_path):
     value = run.load()
     value["status"] = "PRIVATE_SECRET_SENTINEL"

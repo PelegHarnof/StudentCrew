@@ -43,7 +43,7 @@ def bind(store, *, role, target, transport=None):
 
 def render_prompt(run, role, instruction):
     contract = {
-        "coordinator": "Own acceptance criteria and arbitration. Read source directly. Delegate crew work through Herdr only. Preserve existing project instructions.",
+        "coordinator": "Own acceptance criteria and arbitration. Read source directly. When delegation is permitted, use Herdr only. Preserve existing project instructions.",
         "builder": "Implement only this task. Preserve project instructions. Do not start or prompt other agents. Report changed files, checks, and unresolved issues.",
         "scout": "Investigate without editing source or executing unapproved commands. Return file paths, relevant contracts, uncertainties, and URLs for any web research. Do not start other agents.",
         "reviewer": "Review without changing source. Inspect the full candidate, not just unstaged git diff. Return evidence-backed defects with file, trigger, impact, and validation. Do not start other agents.",
@@ -70,6 +70,11 @@ def render_prompt(run, role, instruction):
         else:
             orchestration += "Implement and inspect the feature yourself. Do not delegate to other agents. Run crew verify using the frozen checks.\n"
     return (f"StudentCrew run {run['run_id']} · role {role}\n{contract}\n"
+            "Herdr communication: if its native skill is not already in context, read it once with `herdr --skill`. "
+            "Before any Herdr control, require inherited HERDR_ENV=1 and a nonempty HERDR_PANE_ID; "
+            "stop if missing and never set them yourself. Codex coordinates message delivery; "
+            "workers return results in this conversation and must not start, prompt, or control peer agents. "
+            "The skill does not expand your role or tool permissions.\n"
             f"Working copy: {run['worktree']}\nBase commit: {run['base_commit']}\n"
             f"Task:\n{run['task']['prompt']}\n\nInstruction:\n{instruction}\n"
             "Agent completion is not proof that verification passed. Never bypass permissions." + orchestration)

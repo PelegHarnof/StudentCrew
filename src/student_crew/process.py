@@ -63,11 +63,7 @@ def run_command(argv, *, cwd, log_dir, timeout_s, stdin=None):
             cancelled = True
             _stop_group(process)
         else:
-            try:
-                os.killpg(process.pid, 0)
-            except ProcessLookupError:
-                pass
-            else:
+            if _group_may_exist(process.pid):
                 orphaned_children = True
                 _stop_group(process)
     return CommandResult(
@@ -77,17 +73,41 @@ def run_command(argv, *, cwd, log_dir, timeout_s, stdin=None):
     )
 
 
+def _group_may_exist(group):
+    try:
+        os.killpg(group, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        # Lack of permission cannot establish that the group has stopped.
+        return True
+    return True
+
+
 def _stop_group(process):
     try:
         os.killpg(process.pid, signal.SIGTERM)
     except ProcessLookupError:
-        pass
-    try:
-        process.wait(timeout=0.5)
-    except subprocess.TimeoutExpired:
-        pass
+        process.wait()
+        return
+    except PermissionError as error:
+        raise CrewError("Command cleanup is unconfirmed: permission denied sending SIGTERM") from error
+    # Waiting on an already-exited leader returns immediately. Give its children
+    # their own bounded grace period instead of racing a second signal against exit.
+    deadline = time.monotonic() + 0.5
+    while time.monotonic() < deadline:
+        process.poll()
+        if not _group_may_exist(process.pid):
+            process.wait()
+            return
+        time.sleep(0.01)
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
         pass
-    process.wait()
+    except PermissionError as error:
+        raise CrewError("Command cleanup is unconfirmed: permission denied sending SIGKILL") from error
+    try:
+        process.wait(timeout=0.5)
+    except subprocess.TimeoutExpired as error:
+        raise CrewError("Command cleanup is unconfirmed: process did not exit after SIGKILL") from error

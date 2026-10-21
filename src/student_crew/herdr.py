@@ -11,7 +11,7 @@ from .errors import HerdrContextError, TransportError
 
 KINDS = {"coordinator": "codex", "builder": "kiro", "scout": "agy", "reviewer": "agy"}
 DEFAULT_ARGUMENTS = {
-    "coordinator": [],
+    "coordinator": ["--no-daemon"],
     "builder": ["--model", "claude-opus-5.5"],
     "scout": ["--model", "gemini-3.8-flash-high", "--effort", "high", "--mode", "plan", "--sandbox"],
     "reviewer": ["--model", "gemini-3.8-flash-high", "--effort", "high", "--mode", "plan", "--sandbox"],
