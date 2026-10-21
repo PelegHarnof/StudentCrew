@@ -5,7 +5,7 @@ The repository remains **private**. Preparing the files below is not authorizati
 ## Prepared
 
 - Student-focused README, quick start, architecture and fair firstmate comparison.
-- Credits and links for Kun Chen, Herdr, Keli Wen and the external tools.
+- Credits and links for Kun Chen, Herdr and the external tools.
 - MIT license for original StudentCrew code, contribution guidance and security notes.
 - No third-party runtime Python dependencies.
 - Minimal CI for existing tests, with fixed action commits and read-only repository access.

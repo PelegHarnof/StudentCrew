@@ -47,4 +47,4 @@ Do these with the captain. Stop and report after any failure; don't work around 
 - Measure what an Opus 5.5 build costs in Kiro credits; adjust `config/routes.md`.
 - Per-project "How to exercise this app" sections for E2E.
 - Computer use for E2E (see decision 11).
-- Public repo: license (MIT suggested), credits to Kun Chen (firstmate, no-mistakes), Keli Wen (agy-staff), and Herdr.
+- Public repo: license (MIT suggested), credits to Kun Chen (firstmate, no-mistakes), and Herdr.
