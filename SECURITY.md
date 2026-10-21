@@ -10,7 +10,7 @@ Do not include secrets in task briefs, tracked configuration, issues or terminal
 
 ## Permissions and notifications
 
-Default profiles retain their normal approval behavior. Do not automatically answer an unexpected folder, sign-in or tool prompt. The proposed permanent full-permission defaults have not been applied.
+The `kiro` profile runs with `--trust-all-tools` by the owner's explicit decision, so Kiro does not ask before running tools. AGY and Codex profiles retain their normal approval behavior; `agy-unattended` needs the owner's yes per task. Do not automatically answer an unexpected folder, sign-in or tool prompt.
 
 Notification delivery through a terminal input may interact with an unsent draft. Draft preservation is not yet verified. Treat the `codex-queue` transport as requiring a real compatibility check with the coordinator session before relying on it.
 
