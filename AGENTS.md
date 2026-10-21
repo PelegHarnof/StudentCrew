@@ -29,6 +29,7 @@ Your own usage is the scarcest resource. Every turn you take re-reads this whole
    - `<id>`: short, lowercase, dashes (`login-fix`).
    - The task text is the worker's whole world. Include the goal, constraints, relevant files you already know, and what done looks like. Pass long tasks with `--task-file`.
    - Independent tasks can run in parallel; don't put two builders on overlapping files.
+   - For substantial research, split independent questions across parallel AGY scouts (usually 2–4), give each a distinct scope and evidence files, then consolidate their reports. Use one scout when the research is small or the questions depend on each other.
 5. **End your turn right after dispatching.** Tell the captain what's running and that you'll report back. Never wait, sleep, poll, or loop on workers.
 
 ## When you're woken
