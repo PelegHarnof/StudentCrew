@@ -18,7 +18,7 @@ StudentCrew is designed around the subscriptions a student already uses. It keep
 | Coordinator | Codex | Plans, delegates, checks results and talks to you |
 | Substantial builder | Kiro / Claude | Difficult implementation and second opinions |
 | Staffer | AGY / Gemini | Small builds, research, reviews and testing |
-| Runtime and messaging engine | [Herdr](https://herdr.dev) | Runs the terminals and lets agents talk to each other |
+| Runtime and messaging engine | [Herdr](https://herdr.dev) | Runs the terminals and handles agent messaging |
 
 Models and arguments live in [config/agents.json](config/agents.json). Routing lives in [config/routes.md](config/routes.md).
 
@@ -31,7 +31,27 @@ flowchart LR
     Watcher --> Codex
 ```
 
-The watcher polls Herdr locally; it does not spend model turns on timed coordinator check-ins. Reports are the durable handoff. You review the outcome before a merge.
+The watcher polls Herdr locally; it does not spend model turns on timed coordinator check-ins. Reports are the durable handoff. You review the outcome before a merge. Herdr runs the terminal workspaces and delivers agent prompts and completion events.
+
+## Why StudentCrew?
+
+StudentCrew grew out of a student's setup: several useful AI tools, temporary free offers, and limited credits worth stretching. "Student" reflects that budget; "Crew" reflects agents with complementary jobs. Anyone can use the MIT-licensed code.
+
+Codex coordinates, Kiro handles difficult implementation, and AGY takes routine builds, research, reviews and testing. A local Python watcher checks progress without periodic model calls. Herdr supplies the terminal runtime and agent messaging.
+
+### The author's current setup
+
+The author currently pays **$0 out of pocket for these subscriptions** through student and promotional benefits. These are the reported account benefits:
+
+| Tool | The author's benefit | Official student information |
+| --- | --- | --- |
+| Google AI Pro / Google One | Free for more than a year | [Google student offers](https://gemini.google/students/) |
+| Codex | Free for four months | [Codex for Students](https://developers.openai.com/community/students) |
+| Kiro | Free for a year; 1,000 credits each month | [Kiro for Students](https://kiro.dev/students/) and [terms](https://kiro.dev/students/terms/) |
+
+As checked on October 21, 2026, Google's hub advertises one year free, which differs from the author's reported benefit. OpenAI's linked public offer is a separate $100 Codex-credit grant expiring after 12 months for verified students enrolled and residing in the U.S. or Canada; it is not a four-month offer or API credit. Kiro's offer is for verified students at participating universities, with 1,000 credits monthly for 12 months, no rollover, then standard Free Tier limits.
+
+StudentCrew's code is MIT-licensed and free to use, with eventual public release still pending; these provider benefits are temporary and eligibility varies. Check the links for current signup and renewal terms. The Google consumer benefit does not establish AGY CLI quotas; AGY access follows its own terms.
 
 ## Start
 
@@ -110,7 +130,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [handoff](do
 
 - **Kun Chen** — [firstmate](https://github.com/kunchenguid/firstmate) for the coordinator-and-crew design; [no-mistakes](https://github.com/kunchenguid/no-mistakes) for validation-workflow inspiration.
 - **The Herdr team** — [Herdr](https://herdr.dev) and its [source](https://github.com/herdrdev/herdr), the runtime and agent messaging engine that makes this crew possible.
-- **Keli Wen** — [agy-staff](https://github.com/keli-wen/agy-staff), inspiration for delegating research, implementation and review to AGY.
-- **OpenAI, Kiro/Anthropic and Google** — the external coding tools and models used by the configured crew. Those tools retain their own terms and licenses.
+- **OpenAI, AWS (Kiro), Anthropic (Claude), and Google** — the external coding tools and models used by the configured crew. Those tools retain their own terms and licenses.
 
 StudentCrew's original code is available under the [MIT license](LICENSE). Credits identify inspiration and dependencies, not endorsement. Repository visibility remains private until the owner explicitly chooses a public release.
