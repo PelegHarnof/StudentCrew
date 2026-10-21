@@ -83,12 +83,24 @@ The coordinator picks a worker, writes its brief and ends its turn. A completion
 
 ## Permissions
 
-- **Kiro** launches with `--trust-all-tools`, by the owner's choice: it runs commands and edits files without asking per tool. A worktree is not a sandbox. To restore per-tool approvals, redefine the whole `kiro` profile in `config/agents.local.json` (a local profile replaces the shared one), for example `{"agents": {"kiro": {"kind": "kiro", "args": ["chat", "--model", "claude-opus-5.5"], "start_timeout_ms": 60000}}}`.
+- **Kiro** launches with `--trust-all-tools`, by the owner's choice: it runs commands and edits files without asking per tool. A worktree is not a sandbox. To restore per-tool approvals, redefine the whole `kiro` profile in `config/agents.local.json` (a local profile replaces the shared one):
+
+  ```json
+  {
+    "agents": {
+      "kiro": {
+        "kind": "kiro",
+        "args": ["chat", "--model", "claude-opus-5.5"],
+        "start_timeout_ms": 60000
+      }
+    }
+  }
+  ```
 - **First trust-all launch:** kiro-cli shows a confirmation whose default answer exits. Answer it in the worker's tab. Crew cannot yet detect this screen, so the first launch may exit before starting work; relaunch after accepting. "Yes and do not ask again" stores a global kiro-cli setting that applies outside StudentCrew too.
 - **AGY:** StudentCrew registers each exact Crew worktree in AGY's trusted folders so startup doesn't stop on the folder-trust dialog ([details and opt-out](docs/AGY_TRUST.md)). AGY tool approvals stay as configured. The `agy-unattended` profile skips them and is only used with your explicit yes for a task.
 - **Codex** keeps its own sandbox. If it is denied worktree or Herdr socket access, grant that through its permission controls.
 
-Sign-in and other CLI prompts can still need you. Merges, pushes and destructive actions always wait for your approval.
+Sign-in and other CLI prompts can still need you. Merges and destructive actions always wait for your approval.
 
 ## Everyday commands
 
@@ -102,7 +114,7 @@ The coordinator normally runs these for you:
 ./bin/crew done <task-id>
 ```
 
-Every build task is reviewed automatically by a fresh AGY session. Changes stay on a local `crew/<task-id>` branch until you approve integration; tasks do not open PRs or push code.
+Every build task is reviewed automatically by a fresh AGY session. Changes stay on a local `crew/<task-id>` branch until you approve the merge; workers never push or open PRs. After an approved merge and passing checks, the coordinator pushes the result by default, with no separate push approval. It never force-pushes or changes repository visibility.
 
 Task state lives in the ignored `state/` and `.crew/` directories. Worktrees default to `~/.studentcrew/worktrees`. Personal overrides belong in the ignored `config/agents.local.json`; keep credentials out of repository files.
 

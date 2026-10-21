@@ -27,7 +27,7 @@ The editable install is for development tools. At runtime, `bin/coordinator` and
 - Herdr is the runtime and messaging engine.
 - Each worker owns a worktree and writes a durable report.
 - The watcher wakes the coordinator on events; it must not add periodic model check-ins.
-- Every build gets a fresh review, and the owner approves integration. Tasks don't push or open PRs.
+- Every build gets a fresh review, and the owner approves the merge. Workers don't push or open PRs; after an approved merge and passing checks, the coordinator pushes by default.
 - Permission changes need the owner's explicit decision. The Kiro `--trust-all-tools` default is one such decision; don't extend it to other profiles.
 - Preserve history, uncommitted edits, private local data and existing agent sessions.
 

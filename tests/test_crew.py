@@ -136,7 +136,7 @@ def test_spawn_creates_branch_worktree_brief_and_starts_agent(env):
     assert "Fix the login bug" in brief and "{{" not in brief
     assert "/.crew/" in (repo / ".git" / "info" / "exclude").read_text()
     agent = fake.state["agents"]["crew-login-fix"]
-    assert agent["argv"] == ["chat", "--model", "claude-opus-5.5"]
+    assert agent["argv"] == ["chat", "--model", "claude-opus-5.5", "--trust-all-tools"]
     assert "login-fix.brief.md" in agent["prompts"][0]
     assert crew.load("login-fix")["phase"] == "working"
     assert subprocess.run(["git", "-C", str(wt), "status", "--porcelain"], capture_output=True, text=True).stdout == ""
