@@ -17,6 +17,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 from . import __version__
@@ -81,9 +82,45 @@ def agy_settings_path() -> Path:
     custom = os.environ.get("AGY_SETTINGS_PATH")
     if custom:
         return Path(custom)
-    if os.environ.get("CREW_HERDR") and os.environ.get("FAKE_HERDR_STATE"):
-        return home() / ".gemini-settings.json"
     return DEFAULT_AGY_SETTINGS
+
+
+def _prepare_secure_file(target: Path, content: str, target_mode: int | None = None) -> Path:
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise CrewError(f"Failed creating directory {target.parent}: {error}")
+    fd = None
+    tmp_path = None
+    try:
+        fd, tmp_str = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+        tmp_path = Path(tmp_str)
+        if target_mode is not None:
+            try:
+                os.fchmod(fd, target_mode)
+            except OSError as error:
+                raise CrewError(f"Failed to set permissions on temporary file for {target}: {error}")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                fd = None  # fdopen takes ownership of closing fd
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+        except OSError as error:
+            raise CrewError(f"Failed writing temporary file for {target}: {error}")
+        return tmp_path
+    except Exception:
+        if fd is not None:
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+        if tmp_path is not None:
+            try:
+                tmp_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+        raise
 
 
 def trust_agy_worktree(worktree: Path | str, *, settings_path: Path | str | None = None,
@@ -100,24 +137,32 @@ def trust_agy_worktree(worktree: Path | str, *, settings_path: Path | str | None
         raise CrewError("Worktree path cannot be empty.")
 
     target_path = Path(settings_path) if settings_path is not None else agy_settings_path()
-    target_path.parent.mkdir(parents=True, exist_ok=True)
-    lock_path = target_path.parent / f"{target_path.name}.lock"
+    try:
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as error:
+        raise CrewError(f"Failed creating directory for AGY settings at {target_path.parent}: {error}")
 
-    with lock_path.open("a+") as lock_file:
+    lock_path = target_path.parent / f"{target_path.name}.lock"
+    try:
+        lock_fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    except OSError as error:
+        raise CrewError(f"Failed opening lockfile for {target_path}: {error}")
+
+    try:
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
         try:
-            lock_path.chmod(0o600)
-        except OSError:
-            pass
-        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
-        try:
-            raw = None
+            initial_bytes = None
+            raw_str = None
             if target_path.is_file():
                 try:
-                    raw = target_path.read_text(encoding="utf-8")
+                    initial_bytes = target_path.read_bytes()
+                    raw_str = initial_bytes.decode("utf-8")
                 except OSError as error:
                     raise CrewError(f"Cannot read AGY settings at {target_path}: {error}")
+                except UnicodeDecodeError as error:
+                    raise CrewError(f"Failed decoding AGY settings at {target_path}: {error}; file was preserved.")
                 try:
-                    data = json.loads(raw)
+                    data = json.loads(raw_str)
                 except (json.JSONDecodeError, ValueError) as error:
                     raise CrewError(f"Failed to parse AGY settings at {target_path}: {error}; file was preserved.")
                 if not isinstance(data, dict):
@@ -125,6 +170,8 @@ def trust_agy_worktree(worktree: Path | str, *, settings_path: Path | str | None
                 if "trustedWorkspaces" in data:
                     if not isinstance(data["trustedWorkspaces"], list):
                         raise CrewError(f"trustedWorkspaces in AGY settings at {target_path} is not a list; file was preserved.")
+                    if any(not isinstance(item, str) for item in data["trustedWorkspaces"]):
+                        raise CrewError(f"trustedWorkspaces in AGY settings at {target_path} contains non-string entries; file was preserved.")
                     trusted = data["trustedWorkspaces"]
                 else:
                     trusted = []
@@ -136,39 +183,60 @@ def trust_agy_worktree(worktree: Path | str, *, settings_path: Path | str | None
             if canonical in trusted:
                 return False
 
-            if raw is not None:
+            if raw_str is not None:
                 b_dir = Path(backup_dir) if backup_dir is not None else (state_dir() / "private" / "agy-trust-backups")
-                b_dir.mkdir(parents=True, exist_ok=True)
+                try:
+                    b_dir.mkdir(parents=True, exist_ok=True)
+                except OSError as error:
+                    raise CrewError(f"Failed creating backup directory at {b_dir}: {error}")
                 ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
                 backup_file = b_dir / f"{ts}Z-settings.json"
-                backup_tmp = backup_file.with_suffix(".json.tmp")
-                backup_tmp.write_text(raw, encoding="utf-8")
+                backup_tmp = _prepare_secure_file(backup_file, raw_str, target_mode=0o600)
                 try:
-                    backup_tmp.chmod(0o600)
-                except OSError:
-                    pass
-                backup_tmp.replace(backup_file)
+                    backup_tmp.replace(backup_file)
+                except OSError as error:
+                    raise CrewError(f"Failed to create backup at {backup_file}: {error}")
+                finally:
+                    backup_tmp.unlink(missing_ok=True)
 
             trusted.append(canonical)
 
             if target_path.exists():
                 try:
                     mode = target_path.stat().st_mode & 0o777
-                except OSError:
-                    mode = 0o600
+                except OSError as error:
+                    raise CrewError(f"Failed to read permissions on {target_path}: {error}")
             else:
                 mode = 0o600
 
-            tmp = target_path.with_suffix(target_path.suffix + ".tmp")
-            tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            content = json.dumps(data, indent=2) + "\n"
+            settings_tmp = _prepare_secure_file(target_path, content, target_mode=mode)
             try:
-                tmp.chmod(mode)
-            except OSError:
-                pass
-            tmp.replace(target_path)
+                # Re-verify target file state immediately before atomic replacement
+                if initial_bytes is None:
+                    if target_path.exists():
+                        raise CrewError(f"AGY settings at {target_path} was created by an external process during registration; aborting update to prevent lost updates.")
+                else:
+                    if not target_path.is_file():
+                        raise CrewError(f"AGY settings at {target_path} was removed by an external process during registration; aborting update to prevent lost updates.")
+                    try:
+                        current_bytes = target_path.read_bytes()
+                    except OSError as error:
+                        raise CrewError(f"Failed to verify AGY settings at {target_path}: {error}")
+                    if current_bytes != initial_bytes:
+                        raise CrewError(f"AGY settings at {target_path} was modified by an external process during registration; aborting update to prevent lost updates.")
+                try:
+                    settings_tmp.replace(target_path)
+                except OSError as error:
+                    raise CrewError(f"Failed replacing AGY settings at {target_path}: {error}")
+            finally:
+                settings_tmp.unlink(missing_ok=True)
+
             return True
         finally:
-            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+    finally:
+        os.close(lock_fd)
 
 
 # ---------------------------------------------------------------- tasks
@@ -316,9 +384,12 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", review=None, parent=None
     save(task)
 
     profile = cfg["agents"][agent]
-    if profile.get("kind") == "agy" and cfg.get("trust_agy_worktrees", True):
-        trust_agy_worktree(worktree)
     try:
+        if profile.get("kind") == "agy" and cfg.get("trust_agy_worktrees", True):
+            try:
+                trust_agy_worktree(worktree)
+            except OSError as error:
+                raise CrewError(f"Failed to register AGY trust for {worktree}: {error}")
         started = herdr("agent", "start", task["name"], "--kind", profile["kind"], "--pane", task["pane_id"],
                         "--timeout", str(profile.get("start_timeout_ms", 60000)), "--", *profile.get("args", []),
                         timeout=profile.get("start_timeout_ms", 60000) / 1000 + 10)
