@@ -1,3 +1,3 @@
-from .cli import main
+from .crew import main
 
 raise SystemExit(main())
