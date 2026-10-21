@@ -8,6 +8,7 @@ StudentCrew v0.1 is a local foundation built on Herdr's native agent CLI. It has
 - Separate Git working copies from a selected baseline; existing staged, unstaged, and new user files stay intact.
 - Native Herdr split, start, bind, atomic prompt/wait, and read adapters. Explicit IDs and background splits preserve focus.
 - Worker roles, pinned Flash High launch, invocation limits, and prompt deadlines.
+- Explicit native skill-loading instructions for every role and a guarded one-command conversation handoff. New Codex coordinators avoid the shared daemon.
 - Short locks and state reloads so a waiting coordinator can delegate to a worker.
 - Private request/response artifacts and an event log with local hash-chain checks.
 - Tracked-change patches plus new-file contents/hashes, including staged and committed changes.
@@ -23,7 +24,9 @@ StudentCrew v0.1 is a local foundation built on Herdr's native agent CLI. It has
 
 Tests use real temporary Git repositories and check processes with synthetic Herdr/provider responses. They cover changed agent identity, blocked/working agents, uncertain submissions, nested delegation, changing source during checks/review, failed/missing checks, usage aggregation, log tampering, privacy sentinels, and concurrent benchmark submission.
 
-Final validation passed **50 automated tests** and actual CLI fixture checks for preparation, correct failure/success exits, context refusal, and privacy export. Full output is preserved in private QA evidence. These tests establish harness behavior under fixtures, not account readiness or crew performance.
+Initial validation passed 50 automated tests and actual CLI fixture checks for preparation, correct failure/success exits, context refusal, and privacy export. The handoff update passed **57 automated tests**, plus the actual outside-context handoff refusal and offline doctor. Full output is preserved in private QA evidence. These tests establish harness behavior under fixtures, not account readiness or crew performance.
+
+The first two full handoff suites exposed an immediate second-signal cleanup failure for orphaned children. Cleanup now allows a bounded child-exit grace period; persistent permission refusals become failed verification rather than an uncaught exception. The final full suite passed without changing sandbox or approval settings. Prior failures remain preserved; the exact operating-system cause of the transient signal error was not established.
 
 ## Pending live integration
 

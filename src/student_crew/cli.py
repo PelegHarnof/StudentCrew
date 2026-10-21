@@ -12,6 +12,7 @@ import uuid
 from . import __version__
 from .benchmark import compare_pair, launch_pair, prepare_pair
 from .errors import CrewError
+from .handoff import resume_in_herdr
 from .herdr import Herdr
 from .reporting import export_public, summary
 from .repository import prepare
@@ -44,6 +45,8 @@ def parser():
     root.add_argument("--version", action="version", version=__version__)
     commands = root.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor")
+    resume = commands.add_parser("resume-in-herdr", help="Resume an existing Codex conversation from a Herdr shell")
+    resume.add_argument("--session", help="Existing conversation UUID; otherwise use private local handoff config")
     create = commands.add_parser("prepare")
     create.add_argument("--repo", required=True)
     create.add_argument("--task", required=True, help="JSON task file")
@@ -101,6 +104,9 @@ def main(argv=None):
     try:
         if args.command == "doctor":
             result = doctor()
+        elif args.command == "resume-in-herdr":
+            resume_in_herdr(args.session)
+            return 0
         elif args.command == "prepare":
             store = prepare(args.repo, json.loads(Path(args.task).read_text()), mode=args.mode, base=args.base)
             result = {"run": str(store.path), "worktree": store.load()["worktree"]}

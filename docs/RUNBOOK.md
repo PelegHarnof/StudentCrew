@@ -12,6 +12,8 @@ Run from the StudentCrew project root. `bin/crew` needs Python 3.11+ and no pack
 
 Open Herdr normally in a terminal and run Codex/crew inside its pane. Do not set Herdr environment variables yourself or control another client's focused session from an unrelated desktop chat.
 
+To continue the existing conversation, run `./bin/crew resume-in-herdr` directly in a Herdr terminal shell. The private local handoff config supplies its UUID; use `--session` on other installations. This resumes with `--no-daemon` and sends the continuation prompt automatically. See [Herdr setup](HERDR_SETUP.md) for skill loading, roles, integrations, and context troubleshooting.
+
 ## Prepare a task
 
 Copy `config/task.example.json` to a private file. Describe the feature and replace its deliberately failing check with real project acceptance commands. Checks are argument arrays, not shell strings.
