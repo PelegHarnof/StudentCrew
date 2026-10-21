@@ -133,7 +133,7 @@ It is an independent implementation and does not aim to replace firstmate.
 
 ## Roadmap
 
-- **Optional computer-use end-to-end testing.** Investigate whether a supported Codex computer-control interface, or local automation run by a test worker, can exercise apps the way a user would. Feasibility is not established; any approach would spend that tool's own usage, and its costs and limits would be documented before it is adopted.
+- **Computer-use end-to-end checks (research).** Explore browser and desktop E2E checks run by workers, plus a supported Codex Computer Use integration where feasible. Minimize coordinator turns and make model usage costs explicit: Codex still handles dispatch and review, and worker models use their own limits. Nothing here is implemented yet.
 - Close the known limits above: draft-safe notifications, detecting kiro-cli's startup confirmation, and live runs on Linux, WSL 2 and native Windows.
 
 ## Credits
