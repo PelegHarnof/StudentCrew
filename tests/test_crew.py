@@ -111,6 +111,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("CREW_HOME", str(crew_home))
     monkeypatch.setenv("CREW_WORKTREES", str(tmp_path / "worktrees"))
     monkeypatch.setenv("CREW_NO_AUTOWATCH", "1")
+    monkeypatch.setenv("AGY_SETTINGS_PATH", str(tmp_path / "gemini-settings.json"))
     monkeypatch.setenv("HERDR_ENV", "1")
     monkeypatch.setenv("HERDR_PANE_ID", "w1:p0")
     from student_crew import crew

@@ -21,17 +21,18 @@ StudentCrew automatically registers newly created git worktrees in Google Antigr
   ```
   specifically under the `trustedWorkspaces` array.
 - **Safe updates & permissions**:
-  - Updates are atomic (written to a temporary file in the same directory, then replaced).
+  - Updates are atomic: replacement files are created securely with private `0o600` permissions via `tempfile.mkstemp` (sibling temporary names), adjusted to match original permissions via `fchmod` before writing content, flushed and fsynced, and replaced atomically.
+  - Temporary files are guaranteed to be cleaned up on failure.
   - Existing file permissions (e.g. `0o600`) are preserved.
   - Concurrent StudentCrew writers are serialized using an exclusive file lock (`settings.json.lock`).
   - Idempotent: If a worktree path is already registered, no modification or backup is made.
-  - Fail-safe: If the file is malformed JSON or has unexpected types, StudentCrew preserves the file untouched and raises an error rather than overwriting or resetting it.
+  - Fail-safe: If the file is malformed JSON, has unexpected types, or contains non-string entries in `trustedWorkspaces`, StudentCrew preserves the file untouched and raises an error rather than overwriting or resetting it.
 - **Automatic backups**:
   - Before any modification is made, a timestamped snapshot of `settings.json` is saved to:
     ```
     state/private/agy-trust-backups/<timestamp>Z-settings.json
     ```
-  - Backups are stored in ignored private Crew state (`state/` is git-ignored) with restricted permissions (`0o600`).
+  - Backups are created securely with private permissions (`0o600`) via `tempfile.mkstemp`, flushed/fsynced, and stored in ignored private Crew state (`state/` is git-ignored).
   - Backups are never committed to git or exposed in task reports.
 
 ## Configuration & Opt-out
@@ -50,4 +51,8 @@ When disabled, AGY starts with standard behavior and Herdr/the watcher will repo
 
 ## Concurrency Note
 
-StudentCrew uses POSIX file locking (`fcntl.flock`) on `settings.json.lock` to serialize concurrent Crew workers updating `settings.json`. However, external processes outside StudentCrew that modify `settings.json` directly without acquiring this lock will not be serialized by it.
+StudentCrew uses POSIX file locking (`fcntl.flock`) on `settings.json.lock` to serialize concurrent Crew workers updating `settings.json`.
+
+Under the lock, StudentCrew snapshots the exact bytes of `settings.json` (or notes its absence). Immediately before replacing the target file, StudentCrew verifies that the current target still matches that snapshot byte-for-byte (or remains absent for initial creation). If an uncoordinated external writer modified or created the file during registration, StudentCrew aborts clearly to prevent lost updates.
+
+However, because noncooperating processes outside StudentCrew may write to `settings.json` directly without acquiring `settings.json.lock`, the narrow window between byte verification and atomic file replacement cannot fully serialize uncoordinated external writers.
