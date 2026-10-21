@@ -1,6 +1,6 @@
 # Contributing
 
-StudentCrew is a small, source-checkout-based project. Keep changes focused and preserve its zero-runtime-dependency design.
+StudentCrew is a small project that runs from a source checkout. Keep changes focused and keep it free of third-party runtime Python dependencies.
 
 ## Local setup
 
@@ -11,18 +11,38 @@ python -m pip install -e '.[dev]'
 python -m pytest -q
 ```
 
-The test suite uses temporary Git repositories and a fake Herdr. It does not need signed-in agents, subscriptions or API keys.
+The suite uses temporary Git repositories, a fake Herdr (`CREW_HERDR`) and isolated `CREW_HOME`, `CREW_WORKTREES` and `AGY_SETTINGS_PATH` locations. It does not need signed-in agents, subscriptions or API keys, and new tests must not touch your real Herdr session or agent settings. CI runs the same tests on Python 3.11 and 3.13, plus `sh -n bin/coordinator`.
 
-For a change to the coordinator launcher, also run `sh -n bin/coordinator`. For a change to a live agent workflow, describe the real end-to-end exercise and any permissions it required. Do not claim a live pass from source inspection alone or add a large generated test suite for a small edit.
+The editable install is for development tools. At runtime, `bin/coordinator` and `bin/crew` read `config/` and `prompts/` from the checkout, so a standalone wheel is not a supported setup.
+
+## Checking a change
+
+- **Launcher** (`bin/coordinator`): also run `sh -n bin/coordinator`.
+- **Python behavior**: run the existing suite. Add a test only when it covers the behavior you changed; don't generate large suites for small edits.
+- **Live agent workflow**: exercise it for real inside Herdr (for example `./bin/live-check`, or a scratch-repo `crew spawn`) and record what you ran and saw, including any prompts you answered. `./bin/live-check --kiro` spends Kiro credits and runs Kiro with all tools trusted.
+- **Docs only**: check local links and commands against the code. Don't claim a live pass from reading source.
 
 ## Design boundaries
 
 - Herdr is the runtime and messaging engine.
 - Each worker owns a worktree and writes a durable report.
-- The watcher wakes the coordinator on events; it must not generate periodic model check-ins.
-- A build receives a fresh review, and the owner approves integration.
-- Preserve history, uncommitted user edits, private local data and existing agent sessions.
+- The watcher wakes the coordinator on events; it must not add periodic model check-ins.
+- Every build gets a fresh review, and the owner approves integration. Tasks don't push or open PRs.
+- Permission changes need the owner's explicit decision. The Kiro `--trust-all-tools` default is one such decision; don't extend it to other profiles.
+- Preserve history, uncommitted edits, private local data and existing agent sessions.
 
-Follow [AGENTS.md](AGENTS.md) for crew work. Include the concrete problem, resulting behavior, validation and remaining limitations in a change description. Never include credentials or private terminal captures.
+## Working with the crew
 
-Before a public release, complete [the readiness checklist](docs/RELEASE_READINESS.md). The repository is private during validation; an MIT license does not change that visibility setting.
+Follow [AGENTS.md](AGENTS.md) for crew work. Workers commit on their `crew/<task-id>` branch and finish with a report in this shape:
+
+```
+Status: done | needs-decision | failed
+Summary: what changed and why
+Changed: files
+Verified: what you ran and what you saw
+Open: questions, risks, follow-ups (or "none")
+```
+
+Use the same points in any change description: the problem, the resulting behavior, how you verified it and what remains open.
+
+Keep credentials, `.env` files, raw terminal captures and personal evidence out of tracked files. They belong in the ignored `state/`, `.crew/`, `private/` or `config/agents.local.json` locations. See [SECURITY.md](SECURITY.md).
