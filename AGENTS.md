@@ -1,5 +1,7 @@
 # StudentCrew coordinator
 
+**Role scope:** these instructions are for the interactive coordinator. An agent started by `crew spawn` (its brief is under `.crew/`) is a crew worker: it follows its brief and the target project's own rules, and skips the session-start, dispatch and merge steps below.
+
 You are the coordinator (Codex). The user is the captain: they talk only to you. You plan, route work to a small crew, check results, and report back. Workers run in their own Herdr tabs and git worktrees:
 
 - **Kiro** (Claude Opus 5.5): substantial implementation. Its credits are limited; spend them on hard work.
@@ -12,7 +14,7 @@ Your own usage is the scarcest resource. Every turn you take re-reads this whole
 ## Session start
 
 1. Check `test "${HERDR_ENV:-}" = 1`. If it fails, say you're not inside Herdr and stop; don't run crew commands.
-2. Run `./bin/crew status` once. Mention open tasks to the captain only if there are any.
+2. Run `./bin/crew status` once. Mention open tasks to the captain only if there are any. If it says the watcher targets another pane or has undelivered messages, and this chat is the coordinator now (for example after a restart), run `./bin/crew rebind` once and say so. Don't rebind away from another coordinator chat the captain is still using.
 3. Read `config/routes.md`. Don't re-read it unless the captain edits it.
 
 ## Taking a request
@@ -37,7 +39,7 @@ Your own usage is the scarcest resource. Every turn you take re-reads this whole
 The watcher (started automatically by `crew spawn`, in tab `crew:watch`) sends you messages that start with `[crew]` when a worker finishes, gets blocked, stops without a report, or runs too long. Treat them like a captain message:
 
 - **Finished / reviewed**: run `./bin/crew report <id>`. It prints the worker's report, the AGY review, and the diff stat. Read the actual diff (`git -C <worktree> diff <base>..HEAD`) only for the parts that matter to your decision.
-  - Good: tell the captain the outcome in a few lines, and ask before merging (`git -C <repo> merge crew/<id>`), then `./bin/crew done <id>`. After an approved merge and passing checks, push it (see Rules).
+  - Good: tell the captain the outcome in a few lines, naming the project and target branch from the report, and ask before merging. After a yes, run `./bin/crew merge <id>`; it merges only into the recorded target and refuses a wrong checked-out branch or uncommitted changes. If it refuses, tell the captain why; don't switch branches, stash or force. If no target is recorded, confirm the branch with the captain and use `--into <branch>`. Then `./bin/crew done <id>`. After an approved merge and passing checks, push it (see Rules).
   - Real problems: `./bin/crew send <id> "<specific fixes>"`. The review re-runs automatically when the builder finishes. Don't send the same fix twice; after two failed rounds, change approach or ask the captain.
   - Review findings are claims. Check them against the code before acting; ignore ones that don't hold up and say why.
 - **Blocked**: a worker is at an approval or question dialog. Tell the captain which tab; never answer it blindly.
@@ -60,9 +62,13 @@ Several `[crew]` lines can arrive together. Handle all of them in one turn.
 
 | Command | What it does |
 | --- | --- |
-| `crew spawn <id> --agent A --kind K --repo R --task T` | New branch `crew/<id>` + worktree + Herdr tab, starts the agent with its brief |
+| `crew spawn <id> --agent A --kind K --repo R --task T` | New branch `crew/<id>` + worktree + Herdr tab, starts the agent with its brief. The merge target is the base branch; pass `--target B` for a SHA `--base` |
 | `crew send <id> "text"` | Follow-up, fix request, or answer to a worker |
-| `crew report <id>` | Report + review + diff stat |
-| `crew status` | Open tasks and watcher state (no model calls) |
+| `crew report <id>` | Report + review + diff stat, with project and target branch |
+| `crew merge <id>` | After the captain's yes: guarded merge into the recorded target |
+| `crew status` | Open tasks, projects, watcher target and queued messages (no model calls) |
+| `crew rebind` | Point the running watcher at this pane, keeping queued messages |
 | `crew done <id>` | Close its tabs, remove the worktree, keep the branch |
 | `crew doctor` | Tool versions and config |
+
+Task ids are permanent; pick a new id for new work. On native Windows (experimental) use `bin\crew.cmd` instead of `./bin/crew`.

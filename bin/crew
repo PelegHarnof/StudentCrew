@@ -1,8 +1,7 @@
-#!/usr/bin/env python3
-from pathlib import Path
-import sys
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from student_crew.crew import main
-
-raise SystemExit(main())
+#!/bin/sh
+# StudentCrew CLI. Runs bin/crew.py with the Python chosen by bin/_python.sh.
+set -eu
+_crew_bin=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+. "$_crew_bin/_python.sh"
+crew_find_python || { crew_python_missing; exit 2; }
+exec "$CREW_PY" "$_crew_bin/crew.py" "$@"

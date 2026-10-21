@@ -9,7 +9,7 @@ StudentCrew is a slimmer take on [Kun Chen's firstmate](https://github.com/kunch
 
 Talk to Codex. It hands work to Kiro and AGY, checks their reports and brings the results back to you. Each worker gets a visible Herdr terminal and its own Git worktree. A small Python watcher checks Herdr locally and wakes the coordinator only when something happens, so no model turns are spent on timed check-ins. StudentCrew has **no third-party runtime Python dependencies**; agent access, models and usage limits depend on your own accounts.
 
-Status: live-tested on macOS with real agents, including complete build → review → approved-merge runs. Draft-safe notifications and Linux remain unverified. See [validation results](docs/LIVE_RESULTS.md).
+Status: live-tested on macOS with real agents, including complete build → review → approved-merge runs. Linux, WSL 2 and native Windows (experimental) have setup and launchers but no live agent run yet; draft-safe notifications remain unverified. See [validation results](docs/LIVE_RESULTS.md) and [setup](docs/SETUP.md).
 
 ## The crew
 
@@ -59,21 +59,24 @@ Each offer has its own eligibility; claiming one does not include another. Check
 
 ## Start
 
-You need Python 3.11+, Git, Herdr, and signed-in `codex`, `kiro-cli` and `agy` CLIs. Live checks have run on macOS only.
+You need Python 3.11+, Git, Herdr, and signed-in `codex`, `kiro-cli` and `agy` CLIs. Get the checkout, then let setup check what is there:
 
 ```sh
 git clone https://github.com/PelegHarnof/StudentCrew.git
 cd StudentCrew
-herdr
+./bin/setup            # check only: no downloads or changes
+./bin/setup --install  # show the plan, ask once, install only what is missing
 ```
 
-In a **shell pane inside Herdr**, run:
+On native Windows use `bin\setup.cmd`; on Windows, WSL 2 is the better-tested route. Setup reuses working tools whatever installed them, never upgrades or replaces them, and installs missing ones from the official vendor installers. It does not sign you in. Details, sources and the platform matrix: [docs/SETUP.md](docs/SETUP.md).
+
+Sign in to each agent once (`codex`, `kiro-cli login`, `agy`), start `herdr`, and in a **shell pane inside Herdr** run:
 
 ```sh
 ./bin/coordinator
 ```
 
-The launcher runs `codex --no-daemon` so Codex's commands inherit the Herdr pane environment. Run StudentCrew from this checkout; a standalone wheel installation is not a supported runtime setup.
+The launcher runs `codex --no-daemon` so Codex's commands inherit the Herdr pane environment (`bin\coordinator.cmd` on Windows). Run StudentCrew from this checkout; a standalone wheel installation is not a supported runtime setup.
 
 Then describe the work in plain language, for example:
 
@@ -111,10 +114,12 @@ The coordinator normally runs these for you:
 ./bin/crew doctor
 ./bin/crew report <task-id>
 ./bin/crew send <task-id> "Follow-up instructions"
+./bin/crew merge <task-id>
 ./bin/crew done <task-id>
+./bin/crew rebind
 ```
 
-Every build task is reviewed automatically by a fresh AGY session. Changes stay on a local `crew/<task-id>` branch until you approve the merge; workers never push or open PRs. After an approved merge and passing checks, the coordinator pushes the result by default, with no separate push approval. It never force-pushes or changes repository visibility.
+Every build task is reviewed automatically by a fresh AGY session. Changes stay on a local `crew/<task-id>` branch until you approve the merge; workers never push or open PRs. Status, reports and notifications name each task's project and target branch. `crew merge` merges only into that recorded branch, and only when the project checkout is on it and has no uncommitted changes. `crew rebind` points the watcher at a restarted coordinator pane without losing queued notifications. After an approved merge and passing checks, the coordinator pushes the result by default, with no separate push approval. It never force-pushes or changes repository visibility.
 
 Task state lives in the ignored `state/` and `.crew/` directories. Worktrees default to `~/.studentcrew/worktrees`. Personal overrides belong in the ignored `config/agents.local.json`; keep credentials out of repository files.
 
@@ -143,14 +148,16 @@ From a plain Herdr shell, `./bin/live-check` checks AGY; `./bin/live-check --kir
 
 | Symptom | First check |
 | --- | --- |
+| Setup reports a tool as broken, incompatible or shadowed | Fix or update that copy with whatever installed it; setup never replaces it |
 | Coordinator says it is outside Herdr | Start it with `./bin/coordinator` from a Herdr shell |
+| `crew status` says the watcher targets another pane | If this is the coordinator now, run `./bin/crew rebind` |
 | A Kiro worker exits right after launch | It likely declined the trust-all confirmation; accept it in that tab and relaunch |
 | An AGY worker asks to trust a folder | Check `trust_agy_worktrees` in your config, then answer the prompt in that tab |
 | Worktree or socket access is denied | Grant the access through the coordinator's permission controls |
 | A new worker cannot start in its pane | Inspect the named tab; the earlier "pane not an available shell" failure has no confirmed root cause |
 | A notification touches an unsent draft | Stop typing and keep the observation; draft-safe delivery, including `codex-queue`, is unverified |
 
-More: [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [AGY folder trust](docs/AGY_TRUST.md), [validation results](docs/LIVE_RESULTS.md) and the [handoff notes](docs/HANDOFF.md).
+More: [setup](docs/SETUP.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [AGY folder trust](docs/AGY_TRUST.md), [validation results](docs/LIVE_RESULTS.md) and the historical [handoff notes](docs/HANDOFF.md).
 
 ## Credits
 
