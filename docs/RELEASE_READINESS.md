@@ -18,7 +18,7 @@ The repository remains **private**. Preparing the files below is not authorizati
 - [ ] Find the root cause of the earlier "pane not an available shell" worker-start failure; later runs started normally, but it is not proven fixed.
 - [ ] Prove notification delivery preserves an unsent owner draft, including the actual coordinator launch mode.
 - [ ] Rerun the modified live-check script and verify repeated runs and approval handling.
-- [x] Latest CI run green: [run 39633231964](https://github.com/PelegHarnof/StudentCrew/actions/runs/39633231964) on `df1befa`. Recheck for the exact commit to be published.
+- [x] Latest CI run green: [run 39679191824](https://github.com/PelegHarnof/StudentCrew/actions/runs/39679191824) on `45791a5` (Ubuntu, macOS, Windows × Python 3.11, 3.13; fixture checks, not real installs or live agents). Recheck for the exact commit to be published.
 - [ ] Repeat a credential and personal-data review across the exact history and files to be published; preserve any required third-party notices.
 - [x] Permission defaults confirmed by the owner: automatic AGY worktree trust (live-probed, tool approvals unchanged) and Kiro `--trust-all-tools`.
 - [ ] Detect kiro-cli's trust-all startup confirmation; Herdr currently reports ready at that screen.
