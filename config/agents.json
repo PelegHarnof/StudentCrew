@@ -2,7 +2,7 @@
   "agents": {
     "kiro": {
       "kind": "kiro",
-      "args": ["chat", "--model", "claude-opus-5.5"],
+      "args": ["chat", "--model", "claude-opus-5.5", "--trust-all-tools"],
       "start_timeout_ms": 60000
     },
     "agy": {
