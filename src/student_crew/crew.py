@@ -7,6 +7,8 @@ Codex only when something happened, so the coordinator never polls.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
+import fcntl
 import json
 import os
 from pathlib import Path
@@ -68,6 +70,105 @@ def read_json(path: Path, default):
         return json.loads(path.read_text())
     except FileNotFoundError:
         return default
+
+
+# ---------------------------------------------------------------- agy trust
+
+DEFAULT_AGY_SETTINGS = Path.home() / ".gemini" / "antigravity-cli" / "settings.json"
+
+
+def agy_settings_path() -> Path:
+    custom = os.environ.get("AGY_SETTINGS_PATH")
+    if custom:
+        return Path(custom)
+    if os.environ.get("CREW_HERDR") and os.environ.get("FAKE_HERDR_STATE"):
+        return home() / ".gemini-settings.json"
+    return DEFAULT_AGY_SETTINGS
+
+
+def trust_agy_worktree(worktree: Path | str, *, settings_path: Path | str | None = None,
+                       backup_dir: Path | str | None = None) -> bool:
+    """Register a Crew-owned worktree path in AGY's trustedWorkspaces setting.
+
+    Returns True if a new entry was added, or False if already trusted.
+    Preserves all existing settings and permissions, creates a timestamped private
+    backup before any change under ignored Crew state, writes atomically, and
+    serializes Crew writers using an exclusive lockfile.
+    """
+    canonical = str(Path(worktree).resolve())
+    if not canonical.strip():
+        raise CrewError("Worktree path cannot be empty.")
+
+    target_path = Path(settings_path) if settings_path is not None else agy_settings_path()
+    target_path.parent.mkdir(parents=True, exist_ok=True)
+    lock_path = target_path.parent / f"{target_path.name}.lock"
+
+    with lock_path.open("a+") as lock_file:
+        try:
+            lock_path.chmod(0o600)
+        except OSError:
+            pass
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        try:
+            raw = None
+            if target_path.is_file():
+                try:
+                    raw = target_path.read_text(encoding="utf-8")
+                except OSError as error:
+                    raise CrewError(f"Cannot read AGY settings at {target_path}: {error}")
+                try:
+                    data = json.loads(raw)
+                except (json.JSONDecodeError, ValueError) as error:
+                    raise CrewError(f"Failed to parse AGY settings at {target_path}: {error}; file was preserved.")
+                if not isinstance(data, dict):
+                    raise CrewError(f"AGY settings at {target_path} is not a JSON object ({type(data).__name__}); file was preserved.")
+                if "trustedWorkspaces" in data:
+                    if not isinstance(data["trustedWorkspaces"], list):
+                        raise CrewError(f"trustedWorkspaces in AGY settings at {target_path} is not a list; file was preserved.")
+                    trusted = data["trustedWorkspaces"]
+                else:
+                    trusted = []
+                    data["trustedWorkspaces"] = trusted
+            else:
+                trusted = []
+                data = {"trustedWorkspaces": trusted}
+
+            if canonical in trusted:
+                return False
+
+            if raw is not None:
+                b_dir = Path(backup_dir) if backup_dir is not None else (state_dir() / "private" / "agy-trust-backups")
+                b_dir.mkdir(parents=True, exist_ok=True)
+                ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+                backup_file = b_dir / f"{ts}Z-settings.json"
+                backup_tmp = backup_file.with_suffix(".json.tmp")
+                backup_tmp.write_text(raw, encoding="utf-8")
+                try:
+                    backup_tmp.chmod(0o600)
+                except OSError:
+                    pass
+                backup_tmp.replace(backup_file)
+
+            trusted.append(canonical)
+
+            if target_path.exists():
+                try:
+                    mode = target_path.stat().st_mode & 0o777
+                except OSError:
+                    mode = 0o600
+            else:
+                mode = 0o600
+
+            tmp = target_path.with_suffix(target_path.suffix + ".tmp")
+            tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            try:
+                tmp.chmod(mode)
+            except OSError:
+                pass
+            tmp.replace(target_path)
+            return True
+        finally:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
 
 
 # ---------------------------------------------------------------- tasks
@@ -215,6 +316,8 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", review=None, parent=None
     save(task)
 
     profile = cfg["agents"][agent]
+    if profile.get("kind") == "agy" and cfg.get("trust_agy_worktrees", True):
+        trust_agy_worktree(worktree)
     try:
         started = herdr("agent", "start", task["name"], "--kind", profile["kind"], "--pane", task["pane_id"],
                         "--timeout", str(profile.get("start_timeout_ms", 60000)), "--", *profile.get("args", []),
@@ -332,7 +435,7 @@ def doctor() -> str:
     lines.append(f"herdr pane: {'yes' if in_herdr() else 'no (run inside Herdr)'}")
     try:
         cfg = config()
-        lines.append(f"agents: {', '.join(cfg['agents'])}; reviewer: {cfg.get('reviewer')}; wake: {cfg.get('wake', {}).get('mode')}")
+        lines.append(f"agents: {', '.join(cfg['agents'])}; reviewer: {cfg.get('reviewer')}; wake: {cfg.get('wake', {}).get('mode')}; agy trust: {'auto' if cfg.get('trust_agy_worktrees', True) else 'off'}")
     except (OSError, ValueError, KeyError) as error:
         lines.append(f"config error: {error}")
     lines.append(f"watcher: {'running' if watcher_pid() else 'not running'}")

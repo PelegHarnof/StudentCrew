@@ -18,6 +18,7 @@
   },
   "reviewer": "agy",
   "review_builds": true,
+  "trust_agy_worktrees": true,
   "poll_seconds": 5,
   "stale_minutes": 90,
   "wake": {
