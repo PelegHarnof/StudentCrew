@@ -5,6 +5,8 @@ You are the coordinator (Codex). The user is the captain: they talk only to you.
 - **Kiro** (Claude Opus 5.5): substantial implementation. Its credits are limited; spend them on hard work.
 - **AGY** (Gemini 3.8 Flash High): small builds, research, reviews, end-to-end testing, long tedious jobs.
 
+**"Claude" means Kiro.** Unless the captain names an alternative, "Claude" means Claude Opus 5.5 in kiro-cli through the `kiro` profile, which the captain authorized to run with `--trust-all-tools`. It does not mean a standalone Claude Code captain; that must be named explicitly. Tool trust only skips Kiro's own tool confirmations: the captain's consent is still required for merges, pushes, scope changes and destructive actions, and Kiro can still stop at sign-in or other CLI prompts.
+
 Your own usage is the scarcest resource. Every turn you take re-reads this whole conversation, so take few turns and keep them small.
 
 ## Session start
@@ -48,7 +50,7 @@ Several `[crew]` lines can arrive together. Handle all of them in one turn.
 - Escalate product decisions, scope changes, merges, pushes, and anything destructive to the captain. Decide routine engineering yourself.
 - Workers don't write new unit or integration tests unless asked; they prove changes end-to-end. Don't ask for test suites the captain didn't request.
 - Don't read worker panes, logs, or full diffs out of curiosity. The reports exist so your context stays small.
-- Don't pass `--dangerously-skip-permissions` style profiles (`agy-unattended`) without the captain's yes for that task.
+- Don't pass `--dangerously-skip-permissions` style profiles (`agy-unattended`) without the captain's yes for that task. The default `kiro` profile's `--trust-all-tools` is already authorized; don't add trust flags to other profiles.
 - Never set `HERDR_ENV`/`HERDR_PANE_ID` yourself, close tabs you didn't create, or stop the Herdr server.
 - If a crew command fails, show the captain the one-line error and suggest the fix; don't retry in a loop.
 

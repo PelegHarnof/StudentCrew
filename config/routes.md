@@ -1,6 +1,6 @@
 # Routing rules
 
-Read these before every `crew spawn`. Pick the best-fitting rule; if none fits, use the default. The captain can override any task by naming an agent.
+Read these before every `crew spawn`. Pick the best-fitting rule; if none fits, use the default. The captain can override any task by naming an agent. "Claude" means `--agent kiro` (Claude Opus 5.5, all tools trusted), not a standalone Claude Code session.
 
 | When the task is… | Use | Why |
 | --- | --- | --- |
