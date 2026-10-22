@@ -184,7 +184,7 @@ def test_build_finish_chains_to_agy_review_then_wakes_coordinator_once(env):
     fake.finish("agy-review-feat")
     crew.tick("w1:p0", crew.config())
     msgs = coordinator_messages(fake)
-    assert len(msgs) == 1 and "feat built by kiro and reviewed by agy" in msgs[0] and msgs[0].startswith("[crew]")
+    assert len(msgs) == 1 and "Feat is ready (Kiro build, AGY review)." in msgs[0] and msgs[0].startswith("[crew]")
     assert crew.load("feat")["phase"] == "reviewed"
     crew.tick("w1:p0", crew.config())
     assert len(coordinator_messages(fake)) == 1  # no duplicate wakes
@@ -208,8 +208,7 @@ def test_scout_finish_wakes_coordinator_directly(env):
     task = crew.spawn("map-auth", "agy", str(repo), "scout", "Map the auth flow")
     write_report(task); fake.finish("agy-research-map-auth"); crew.tick("w1:p0", crew.config())
     assert crew.load("map-auth")["phase"] == "reported"
-    assert "map-auth (agy scout, " in coordinator_messages(fake)[0]
-    assert f"{crew.project_label(task['repo'])} -> main) finished" in coordinator_messages(fake)[0]
+    assert coordinator_messages(fake)[0] == "[crew] Map auth is ready (AGY scout)."
     assert not crew.task_file("map-auth-r").exists()
 
 
@@ -401,3 +400,189 @@ def test_legacy_task_compatibility(env):
     # Send messages legacy worker via stored name
     crew.send("legacy-task", "follow-up instruction")
     assert fake.state["agents"]["crew-legacy-task"]["prompts"][-1] == "follow-up instruction"
+
+
+def test_grouped_completions_delivered_in_one_bubble(env):
+    crew, fake, repo = env
+    t1 = crew.spawn("feat1", "kiro", str(repo), "build", "Task 1", review=False)
+    t2 = crew.spawn("feat2", "agy", str(repo), "scout", "Task 2")
+
+    # t1 finishes while t2 is still active
+    write_report(t1)
+    fake.finish("kiro-build-feat1")
+    crew.tick("w1:p0", crew.config())
+    # t1 completion is held in outbox for grouping because t2 is still active
+    assert coordinator_messages(fake) == []
+
+    # t2 finishes, leaving no more active workers
+    write_report(t2)
+    fake.finish("agy-research-feat2")
+    crew.tick("w1:p0", crew.config())
+
+    msgs = coordinator_messages(fake)
+    assert len(msgs) == 1
+    assert "[crew] Feat1 is ready (Kiro build).\n[crew] Feat2 is ready (AGY scout)." in msgs[0]
+
+
+def test_urgent_alert_delivered_promptly_and_flushes_pending_completion(env):
+    crew, fake, repo = env
+    t1 = crew.spawn("feat1", "kiro", str(repo), "build", "Task 1", review=False)
+    t2 = crew.spawn("feat2", "agy", str(repo), "build", "Task 2", review=False)
+
+    # t1 finishes
+    write_report(t1)
+    fake.finish("kiro-build-feat1")
+
+    # t2 encounters a blocker (approval dialog)
+    fake.edit(lambda s: s["agents"]["agy-build-feat2"].update(agent_status="blocked"))
+
+    crew.tick("w1:p0", crew.config())
+    msgs = coordinator_messages(fake)
+    # Delivered promptly on this tick without grouping delay
+    assert len(msgs) == 1
+    assert "Feat1 is ready (Kiro build)." in msgs[0]
+    assert "waiting on an approval" in msgs[0]
+
+
+def test_quiet_window_delivers_when_other_worker_remains_active(env):
+    crew, fake, repo = env
+    t1 = crew.spawn("t1", "kiro", str(repo), "build", "Task 1", review=False)
+    t2 = crew.spawn("t2", "agy", str(repo), "build", "Task 2", review=False)
+
+    # t1 finishes at t=1000.0 while t2 is still active
+    write_report(t1)
+    fake.finish("kiro-build-t1")
+    crew.tick("w1:p0", crew.config(), now=1000.0)
+    assert coordinator_messages(fake) == []
+
+    # At t=1005.0 (< group_delay 10s), t1 is still held for potential grouping
+    crew.tick("w1:p0", crew.config(), now=1005.0)
+    assert coordinator_messages(fake) == []
+
+    # At t=1011.0 (> group_delay 10s), quiet window elapsed; t1 is delivered even though t2 is still active
+    crew.tick("w1:p0", crew.config(), now=1011.0)
+    msgs = coordinator_messages(fake)
+    assert len(msgs) == 1
+    assert "T1 is ready (Kiro build)." in msgs[0]
+
+
+def test_bounded_delivery_forces_delivery_under_continuous_activity(env):
+    crew, fake, repo = env
+    # Spawn tasks (t5 remains active throughout to simulate an ongoing long build)
+    t1 = crew.spawn("t1", "kiro", str(repo), "build", "Task 1", review=False)
+    t2 = crew.spawn("t2", "agy", str(repo), "build", "Task 2", review=False)
+    t3 = crew.spawn("t3", "agy", str(repo), "scout", "Task 3")
+    t4 = crew.spawn("t4", "agy", str(repo), "scout", "Task 4")
+    t5 = crew.spawn("t5", "agy", str(repo), "build", "Long task", review=False)
+
+    # t1 finishes at t=1000.0
+    write_report(t1)
+    fake.finish("kiro-build-t1")
+    crew.tick("w1:p0", crew.config(), now=1000.0)
+    assert coordinator_messages(fake) == []
+
+    # New arrivals keep arriving every 8s (less than the 10s quiet window)
+    write_report(t2)
+    fake.finish("agy-build-t2")
+    crew.tick("w1:p0", crew.config(), now=1008.0)
+    assert coordinator_messages(fake) == []
+
+    write_report(t3)
+    fake.finish("agy-research-t3")
+    crew.tick("w1:p0", crew.config(), now=1016.0)
+    assert coordinator_messages(fake) == []
+
+    write_report(t4)
+    fake.finish("agy-research-t4")
+    crew.tick("w1:p0", crew.config(), now=1024.0)
+    assert coordinator_messages(fake) == []
+
+    # At t=1031.0 (> max_group_delay of 30s from t1 at 1000.0):
+    # Delivery is forced even though t5 is still active, so new arrivals cannot postpone delivery indefinitely
+    crew.tick("w1:p0", crew.config(), now=1031.0)
+    msgs = coordinator_messages(fake)
+    assert len(msgs) == 1
+    assert "T1 is ready" in msgs[0]
+    assert "T2 is ready" in msgs[0]
+    assert "T3 is ready" in msgs[0]
+    assert "T4 is ready" in msgs[0]
+
+
+def test_busy_coordinator_retries_and_preserves_outbox(env):
+    crew, fake, repo = env
+    t1 = crew.spawn("s1", "agy", str(repo), "scout", "Task 1")
+    write_report(t1)
+    fake.finish("agy-research-s1")
+
+    # Coordinator is working
+    fake.edit(lambda s: s["agents"]["coordinator"].update(agent_status="working"))
+    crew.tick("w1:p0", crew.config())
+    assert coordinator_messages(fake) == []
+    outbox = json.loads((crew.state_dir() / "outbox.json").read_text())
+    assert len(outbox) == 1
+
+    # Coordinator becomes idle -> delivery succeeds and outbox clears
+    fake.edit(lambda s: s["agents"]["coordinator"].update(agent_status="idle"))
+    crew.tick("w1:p0", crew.config())
+    assert len(coordinator_messages(fake)) == 1
+    assert json.loads((crew.state_dir() / "outbox.json").read_text()) == []
+
+
+def test_legacy_plain_string_outbox_entries(env):
+    crew, fake, repo = env
+    outbox = crew.state_dir() / "outbox.json"
+    outbox.write_text(json.dumps(["legacy plain alert 1", "legacy plain alert 2"]))
+
+    crew.tick("w1:p0", crew.config())
+    msgs = coordinator_messages(fake)
+    assert len(msgs) == 1
+    assert msgs[0] == "[crew] legacy plain alert 1\n[crew] legacy plain alert 2"
+    assert json.loads(outbox.read_text()) == []
+
+
+def test_reliable_metadata_for_multiple_tasks_and_rework(env):
+    crew, fake, repo = env
+    task = crew.spawn("auth-fix", "kiro", str(repo), "build", "Auth task")
+    write_report(task)
+    fake.finish("kiro-build-auth-fix")
+    crew.tick("w1:p0", crew.config())
+
+    # Reviewer finishes
+    write_report(crew.load("auth-fix-r"), "Verdict: changes-needed\n")
+    fake.finish("agy-review-auth-fix")
+    crew.tick("w1:p0", crew.config())
+
+    msgs = coordinator_messages(fake)
+    assert len(msgs) == 1
+    assert "[crew] Auth fix is ready (Kiro build, AGY review)." in msgs[0]
+
+    # Verify durable state record
+    events = crew.delivered_events()
+    assert len(events) == 1
+    ev = events[0]
+    assert ev["id"] == "auth-fix"
+    assert ev["target_branch"] == "main"
+    assert ev["repo"] == str(repo)
+    assert ev["event"] == "ready"
+    assert "Auth fix is ready" in ev["text"]
+
+    # Verify status command reflects recent notices
+    st = crew.status()
+    assert "recent notices:" in st
+    assert "auth-fix (ready):" in st
+
+    # Rework round: send fix request to worker
+    crew.send("auth-fix", "Address findings")
+    write_report(crew.load("auth-fix"))
+    fake.finish("kiro-build-auth-fix")
+    crew.tick("w1:p0", crew.config())
+
+    write_report(crew.load("auth-fix-r"), "Verdict: approve\n")
+    fake.finish("agy-review-auth-fix")
+    crew.tick("w1:p0", crew.config())
+
+    # Second wake delivered and recorded without being suppressed
+    events = crew.delivered_events()
+    assert len(events) == 2
+    assert events[1]["id"] == "auth-fix"
+    assert events[1]["event"] == "ready"

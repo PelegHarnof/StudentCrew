@@ -784,13 +784,22 @@ def status() -> str:
     lines = watcher_lines(agents)
     lines += [f"unreadable task file (left as is; fix or move it): state/tasks/{name}" for name in bad]
     if not rows:
-        return "\n".join(lines + ["no open tasks"])
-    lines.append(f"{'ID':<26}{'AGENT':<8}{'KIND':<8}{'PHASE':<11}{'HERDR':<9}{'AGE':<6}PROJECT")
-    for t in rows:
-        age = f"{int((time.time() - t['created']) / 60)}m"
-        tname = t.get("name") or f"crew-{t['id']}"
-        lines.append(f"{t['id']:<26}{t.get('agent', '?'):<8}{t.get('kind', '?'):<8}{t.get('phase', '?'):<11}"
-                     f"{live.get(tname, '-'):<9}{age:<6}{where(t) if 'repo' in t else '?'}")
+        lines.append("no open tasks")
+    else:
+        lines.append(f"{'ID':<26}{'AGENT':<8}{'KIND':<8}{'PHASE':<11}{'HERDR':<9}{'AGE':<6}PROJECT")
+        for t in rows:
+            age = f"{int((time.time() - t['created']) / 60)}m"
+            tname = t.get("name") or f"crew-{t['id']}"
+            lines.append(f"{t['id']:<26}{t.get('agent', '?'):<8}{t.get('kind', '?'):<8}{t.get('phase', '?'):<11}"
+                         f"{live.get(tname, '-'):<9}{age:<6}{where(t) if 'repo' in t else '?'}")
+    evs = delivered_events(5)
+    if evs:
+        lines.append("recent notices:")
+        for ev in reversed(evs):
+            t_str = time.strftime("%H:%M", time.localtime(ev["time"])) if ev.get("time") else ""
+            tid = ev.get("id") or "?"
+            evt = ev.get("event") or "notice"
+            lines.append(f"  {t_str} {tid} ({evt}): {ev.get('text', '')}".strip())
     return "\n".join(lines)
 
 
@@ -962,24 +971,142 @@ def ensure_watcher(pane: str | None = None) -> None:
     herdr("pane", "run", tab["root_pane"]["pane_id"], command)
 
 
-def notify(text: str) -> None:
+def task_title(task: dict | str) -> str:
+    """Format a task ID into a readable title (e.g. 'public-docs' -> 'Public docs')."""
+    tid = task["id"] if isinstance(task, dict) else str(task)
+    words = re.split(r"[-_]+", tid.strip())
+    words = [w for w in words if w]
+    if not words:
+        return tid
+    words[0] = words[0].capitalize()
+    return " ".join(words)
+
+
+def agent_label(agent: str) -> str:
+    """Readable display name for an agent profile."""
+    if not agent:
+        return "?"
+    if agent == "agy":
+        return "AGY"
+    if agent == "agy-unattended":
+        return "AGY unattended"
+    return agent.capitalize()
+
+
+def ready_verb(title: str) -> str:
+    return "are ready" if title.lower().endswith("docs") else "is ready"
+
+
+def task_meta(task: dict, **extra) -> dict:
+    meta = {
+        "id": task.get("id"),
+        "title": task_title(task),
+        "agent": task.get("agent"),
+        "kind": task.get("kind"),
+        "repo": task.get("repo"),
+        "target_branch": task.get("target_branch"),
+        "branch": task.get("branch"),
+        "tab": task_tab(task),
+        "phase": task.get("phase"),
+    }
+    meta.update(extra)
+    return meta
+
+
+def record_event(item: dict) -> None:
+    """Record delivered notice metadata in durable state for unambiguous coordinator lookup."""
+    path = state_dir() / "events.json"
+    events = read_json(path, [])
+    meta = item.get("metadata", {})
+    record = {
+        "id": item.get("task_id") or meta.get("id"),
+        "title": meta.get("title") or (task_title(item["task_id"]) if item.get("task_id") else ""),
+        "event": item.get("event", ""),
+        "agent": meta.get("agent", ""),
+        "kind": meta.get("kind", ""),
+        "reviewer": meta.get("reviewer", ""),
+        "repo": meta.get("repo", ""),
+        "target_branch": meta.get("target_branch"),
+        "branch": meta.get("branch"),
+        "tab": meta.get("tab"),
+        "time": item.get("time", time.time()),
+        "text": item.get("text", "") if isinstance(item, dict) else str(item),
+    }
+    events.append(record)
+    if len(events) > 100:
+        events = events[-100:]
+    write_json(path, events)
+
+
+def delivered_events(limit: int = 10) -> list[dict]:
+    """Recent delivered notices in chronological order."""
+    path = state_dir() / "events.json"
+    events = read_json(path, [])
+    return events[-limit:]
+
+
+def notify(text: str, *, task_id: str | None = None, urgent: bool = True,
+           event: str = "", metadata: dict | None = None, now: float | None = None) -> None:
     path = state_dir() / "outbox.json"
     pending = read_json(path, [])
-    pending.append(text)
+    item = {
+        "text": text,
+        "task_id": task_id,
+        "urgent": bool(urgent),
+        "event": event,
+        "time": time.time() if now is None else now,
+        "metadata": metadata or {},
+    }
+    pending.append(item)
     write_json(path, pending)
 
 
-def deliver(coordinator: str, agents: list[dict], cfg: dict) -> bool:
+def deliver(coordinator: str, agents: list[dict], cfg: dict, *, now: float | None = None) -> bool:
+    if now is None:
+        now = time.time()
     path = state_dir() / "outbox.json"
     pending = read_json(path, [])
     if not pending:
         return False
+
     wake = cfg.get("wake", {})
-    message = "\n".join(f"[crew] {line}" for line in pending)
+    group_delay = wake.get("group_delay", 10.0)
+    max_group_delay = wake.get("max_group_delay", 30.0)
+
+    # Normalize entries to support both legacy plain string entries and structured records
+    normalized = []
+    for item in pending:
+        if isinstance(item, str):
+            normalized.append({"text": item, "urgent": True, "time": now, "task_id": None, "event": "notice", "metadata": {}})
+        elif isinstance(item, dict):
+            normalized.append(item)
+
+    has_urgent = any(item.get("urgent", True) for item in normalized)
+
+    if not has_urgent:
+        tasks, _ = _scan_tasks()
+        active_count = sum(1 for t in tasks if t.get("phase") in ACTIVE)
+
+        times = [item.get("time", now) for item in normalized]
+        earliest = min(times) if times else now
+        latest = max(times) if times else now
+
+        if now - earliest >= max_group_delay:
+            pass  # bounded delay elapsed: do not postpone indefinitely
+        elif now - latest >= group_delay:
+            pass  # quiet window elapsed
+        elif active_count == 0:
+            pass  # no other active workers running to group with
+        else:
+            return False  # hold completions for grouping
+
     mode = wake.get("mode", "herdr")
     kept = f"{len(pending)} message(s) kept in state/outbox.json"
     if mode not in WAKE_MODES:
         raise CrewError(f"wake.mode {mode!r} must be one of {', '.join(WAKE_MODES)}; fix config/agents*.json. {kept}.")
+
+    message = "\n".join(f"[crew] {item.get('text', str(item))}" for item in normalized)
+
     if mode == "codex-queue":
         if not wake.get("codex_thread"):
             raise CrewError(f"wake.mode is codex-queue but wake.codex_thread is not set. {kept}.")
@@ -997,26 +1124,34 @@ def deliver(coordinator: str, agents: list[dict], cfg: dict) -> bool:
         if me and me.get("agent_status") in ("working", "blocked"):
             return False  # hold until the coordinator is free; never type into a busy turn
         herdr("agent", "prompt", coordinator, message)
+
     if wake.get("desktop_notification", True):
         try:
-            herdr("notification", "show", "StudentCrew", "--body", pending[-1][:200], "--sound", "done")
+            last_text = normalized[-1].get("text", "")
+            herdr("notification", "show", "StudentCrew", "--body", last_text[:200], "--sound", "done")
         except CrewError:
             pass
+
+    for item in normalized:
+        record_event(item)
+
     write_json(path, [])
     print(f"{time.strftime('%H:%M:%S')} woke coordinator:\n{message}", flush=True)
     return True
 
 
-def finished(task: dict) -> None:
+def finished(task: dict, *, now: float | None = None) -> None:
     fresh = False
     try:
         fresh = Path(task["report"]).stat().st_mtime >= (task.get("prompted_at") or 0) - 1
     except FileNotFoundError:
         pass
+    title = task_title(task)
     if not fresh:
         task["phase"] = "no-report"
-        notify(f"{task['id']} ({task['agent']}, {where(task)}) stopped without writing its report; it may be asking a "
-               f"question. Look at tab {task_tab(task)} or reply with `crew send {task['id']} \"...\"`.")
+        notify(f"{title} ({agent_label(task['agent'])}) stopped without writing its report; it may be asking a "
+               f"question in tab {task_tab(task)}.",
+               task_id=task["id"], urgent=True, event="no-report", metadata=task_meta(task), now=now)
         return
     task["phase"] = "reported"
     if task["kind"] == "build" and task["review"]:
@@ -1033,22 +1168,28 @@ def finished(task: dict) -> None:
                 task["reviewer"] = reviewer["id"]
             task["phase"] = "reviewing"
         except CrewError as error:
-            notify(f"{task['id']} ({where(task)}) finished but its review could not start: {error}. `crew report {task['id']}`")
+            notify(f"{title} finished but its review could not start: {error}.",
+                   task_id=task["id"], urgent=True, event="error", metadata=task_meta(task), now=now)
         return
     if task.get("parent"):
         parent = load(task["parent"])
         parent["phase"] = "reviewed"
         save(parent)
-        notify(f"{parent['id']} built by {parent['agent']} and reviewed by {task['agent']} ({where(parent)}). "
-               f"Run `crew report {parent['id']}`.")
+        ptitle = task_title(parent)
+        pverb = ready_verb(ptitle)
+        notify(f"{ptitle} {pverb} ({agent_label(parent['agent'])} build, {agent_label(task['agent'])} review).",
+               task_id=parent["id"], urgent=False, event="ready",
+               metadata=task_meta(parent, reviewer=task["agent"]), now=now)
     else:
-        notify(f"{task['id']} ({task['agent']} {task['kind']}, {where(task)}) finished. Run `crew report {task['id']}`.")
+        verb = ready_verb(title)
+        notify(f"{title} {verb} ({agent_label(task['agent'])} {task['kind']}).",
+               task_id=task["id"], urgent=False, event="ready", metadata=task_meta(task), now=now)
 
 
 _SURFACED: set[str] = set()  # problems already sent to the coordinator by this watcher
 
 
-def tick(coordinator: str, cfg: dict) -> list[str]:
+def tick(coordinator: str, cfg: dict, *, now: float | None = None) -> list[str]:
     """One watcher pass. A task that cannot be processed is reported once and
     skipped, so it never stops the healthy tasks; returns those problems."""
     agents = herdr("agent", "list").get("agents", [])
@@ -1059,22 +1200,23 @@ def tick(coordinator: str, cfg: dict) -> list[str]:
         problems.append(f"state/tasks/{name} is unreadable")
         if name not in _SURFACED:
             _SURFACED.add(name)
-            notify(f"Task file state/tasks/{name} is not valid task JSON; it was left as is and is skipped until fixed.")
+            notify(f"Task file state/tasks/{name} is not valid task JSON; it was left as is and is skipped until fixed.",
+                   urgent=True, event="error", now=now)
     for tid in [t["id"] for t in tasks]:
         try:
-            _tick_task(tid, by_name, cfg)
+            _tick_task(tid, by_name, cfg, now=now)
         except (CrewError, OSError, ValueError, KeyError, TypeError) as error:
             problems.append(f"{tid}: {error!r}")
             print(f"{time.strftime('%H:%M:%S')} task {tid} skipped: {error!r}", file=sys.stderr, flush=True)
             if f"task:{tid}" not in _SURFACED:
                 _SURFACED.add(f"task:{tid}")
-                notify(f"The watcher could not process task {tid} ({type(error).__name__}: {error}); other tasks "
-                       f"continue. Inspect state/tasks/{tid}.json and `crew report {tid}`.")
-    deliver(coordinator, agents, cfg)
+                notify(f"The watcher could not process task {tid}: {error}; other tasks continue.",
+                       task_id=tid, urgent=True, event="error", now=now)
+    deliver(coordinator, agents, cfg, now=now)
     return problems
 
 
-def _tick_task(tid: str, by_name: dict, cfg: dict) -> None:
+def _tick_task(tid: str, by_name: dict, cfg: dict, *, now: float | None = None) -> None:
     stale_after = cfg.get("stale_minutes", 90) * 60
     task = load(tid)  # reload: handling one task can update another (builder <-> reviewer)
     if task["phase"] not in ACTIVE:
@@ -1083,23 +1225,30 @@ def _tick_task(tid: str, by_name: dict, cfg: dict) -> None:
     if info is None:
         if task["phase"] != "starting":
             task["phase"] = "exited"
-            notify(f"{task['id']} ({task['agent']}, {where(task)}) exited or its tab was closed. `crew report {task['id']}`.")
+            title = task_title(task)
+            notify(f"{title} ({agent_label(task['agent'])}) exited or its tab was closed.",
+                   task_id=task["id"], urgent=True, event="exited", metadata=task_meta(task), now=now)
             save(task)
         return
     state, seq = info.get("agent_status"), info.get("completion_seq")
     if state == "blocked":
         if task["notified"] != "blocked":
             task.update(phase="blocked", notified="blocked")
-            notify(f"{task['id']} ({task['agent']}, {where(task)}) is waiting on an approval or question in tab {task_tab(task)}. "
-                   "Ask the captain; don't answer it blindly.")
+            title = task_title(task)
+            notify(f"{title} ({agent_label(task['agent'])}) is waiting on an approval or question in tab {task_tab(task)}. "
+                   "Ask the captain; don't answer it blindly.",
+                   task_id=task["id"], urgent=True, event="blocked", metadata=task_meta(task), now=now)
     elif state == "working":
         task["phase"] = "working"
         if task["notified"] == "blocked":
             task["notified"] = None
+        current_time = time.time() if now is None else now
         since = task.get("prompted_at") or task["created"]
-        if time.time() - since > stale_after and task["notified"] != "stale":
+        if current_time - since > stale_after and task["notified"] != "stale":
             task["notified"] = "stale"
-            notify(f"{task['id']} ({task['agent']}, {where(task)}) has been working for {int((time.time() - since) / 60)} minutes.")
+            title = task_title(task)
+            notify(f"{title} ({agent_label(task['agent'])}) has been working for {int((current_time - since) / 60)} minutes.",
+                   task_id=task["id"], urgent=True, event="stale", metadata=task_meta(task), now=now)
     elif state in ("idle", "done"):
         if task["prompted_at"] is None:
             # Startup was stuck on a dialog the captain has now cleared; hand over the brief.
@@ -1108,12 +1257,15 @@ def _tick_task(tid: str, by_name: dict, cfg: dict) -> None:
             state = "working"
         else:
             turn_ended = task["prev"] in ("working", "blocked") or (seq is not None and seq != task["seq"])
-            never_started = task["prev"] == "prompted" and time.time() - task["prompted_at"] > cfg.get("stall_seconds", 120)
+            current_time = time.time() if now is None else now
+            never_started = task["prev"] == "prompted" and current_time - task["prompted_at"] > cfg.get("stall_seconds", 120)
             if turn_ended or never_started:
                 if task["phase"] != "no-report":
-                    finished(task)
+                    finished(task, now=now)
             elif task["prev"] == "prompted":
                 state = "prompted"  # keep waiting for the turn to start
+    task["prev"], task["seq"] = state, seq
+    save(task)
     task["prev"], task["seq"] = state, seq
     save(task)
 
