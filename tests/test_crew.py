@@ -184,7 +184,7 @@ def test_build_finish_chains_to_agy_review_then_wakes_coordinator_once(env):
     fake.finish("agy-review-feat")
     crew.tick("w1:p0", crew.config())
     msgs = coordinator_messages(fake)
-    assert len(msgs) == 1 and "Feat is ready (Kiro build, AGY review)." in msgs[0] and msgs[0].startswith("[crew]")
+    assert len(msgs) == 1 and "Feat: ready for review." in msgs[0] and msgs[0].startswith("[crew]")
     assert crew.load("feat")["phase"] == "reviewed"
     crew.tick("w1:p0", crew.config())
     assert len(coordinator_messages(fake)) == 1  # no duplicate wakes
@@ -208,7 +208,7 @@ def test_scout_finish_wakes_coordinator_directly(env):
     task = crew.spawn("map-auth", "agy", str(repo), "scout", "Map the auth flow")
     write_report(task); fake.finish("agy-research-map-auth"); crew.tick("w1:p0", crew.config())
     assert crew.load("map-auth")["phase"] == "reported"
-    assert coordinator_messages(fake)[0] == "[crew] Map auth is ready (AGY scout)."
+    assert coordinator_messages(fake)[0] == "[crew] Map auth: report ready."
     assert not crew.task_file("map-auth-r").exists()
 
 
@@ -421,7 +421,7 @@ def test_grouped_completions_delivered_in_one_bubble(env):
 
     msgs = coordinator_messages(fake)
     assert len(msgs) == 1
-    assert "[crew] Feat1 is ready (Kiro build).\n[crew] Feat2 is ready (AGY scout)." in msgs[0]
+    assert "[crew] Feat1: report ready.\n[crew] Feat2: report ready." in msgs[0]
 
 
 def test_urgent_alert_delivered_promptly_and_flushes_pending_completion(env):
@@ -440,7 +440,7 @@ def test_urgent_alert_delivered_promptly_and_flushes_pending_completion(env):
     msgs = coordinator_messages(fake)
     # Delivered promptly on this tick without grouping delay
     assert len(msgs) == 1
-    assert "Feat1 is ready (Kiro build)." in msgs[0]
+    assert "Feat1: report ready." in msgs[0]
     assert "waiting on an approval" in msgs[0]
 
 
@@ -463,7 +463,7 @@ def test_quiet_window_delivers_when_other_worker_remains_active(env):
     crew.tick("w1:p0", crew.config(), now=1011.0)
     msgs = coordinator_messages(fake)
     assert len(msgs) == 1
-    assert "T1 is ready (Kiro build)." in msgs[0]
+    assert "T1: report ready." in msgs[0]
 
 
 def test_bounded_delivery_forces_delivery_under_continuous_activity(env):
@@ -502,10 +502,10 @@ def test_bounded_delivery_forces_delivery_under_continuous_activity(env):
     crew.tick("w1:p0", crew.config(), now=1031.0)
     msgs = coordinator_messages(fake)
     assert len(msgs) == 1
-    assert "T1 is ready" in msgs[0]
-    assert "T2 is ready" in msgs[0]
-    assert "T3 is ready" in msgs[0]
-    assert "T4 is ready" in msgs[0]
+    assert "T1: report ready." in msgs[0]
+    assert "T2: report ready." in msgs[0]
+    assert "T3: report ready." in msgs[0]
+    assert "T4: report ready." in msgs[0]
 
 
 def test_busy_coordinator_retries_and_preserves_outbox(env):
@@ -547,14 +547,15 @@ def test_reliable_metadata_for_multiple_tasks_and_rework(env):
     fake.finish("kiro-build-auth-fix")
     crew.tick("w1:p0", crew.config())
 
-    # Reviewer finishes
+    # Reviewer finishes with changes-needed
     write_report(crew.load("auth-fix-r"), "Verdict: changes-needed\n")
     fake.finish("agy-review-auth-fix")
     crew.tick("w1:p0", crew.config())
 
     msgs = coordinator_messages(fake)
     assert len(msgs) == 1
-    assert "[crew] Auth fix is ready (Kiro build, AGY review)." in msgs[0]
+    # Does not assert task success; states that review is ready for inspection
+    assert "[crew] Auth fix: ready for review." in msgs[0]
 
     # Verify durable state record
     events = crew.delivered_events()
@@ -564,7 +565,7 @@ def test_reliable_metadata_for_multiple_tasks_and_rework(env):
     assert ev["target_branch"] == "main"
     assert ev["repo"] == str(repo)
     assert ev["event"] == "ready"
-    assert "Auth fix is ready" in ev["text"]
+    assert "Auth fix: ready for review." in ev["text"]
 
     # Verify status command reflects recent notices
     st = crew.status()
@@ -586,3 +587,36 @@ def test_reliable_metadata_for_multiple_tasks_and_rework(env):
     assert len(events) == 2
     assert events[1]["id"] == "auth-fix"
     assert events[1]["event"] == "ready"
+
+
+def test_review_start_and_task_exception_diagnostics_retention(env, monkeypatch):
+    crew, fake, repo = env
+    task = crew.spawn("fail-rev", "kiro", str(repo), "build", "Test failure handling")
+    write_report(task)
+    fake.finish("kiro-build-fail-rev")
+
+    # Inject an error during review spawn with a long command and absolute path
+    long_error = "git worktree add -b crew/fail-rev-r /Users/test/very/long/path/app-fail-rev fatal: path already exists"
+    def fail_spawn(*args, **kwargs):
+        raise crew.CrewError(long_error)
+    monkeypatch.setattr(crew, "spawn", fail_spawn)
+
+    crew.tick("w1:p0", crew.config())
+    msgs = coordinator_messages(fake)
+    assert len(msgs) == 1
+    # Visible text is short and actionable; excludes long commands and absolute paths
+    assert msgs[0] == "[crew] Fail rev: review could not start."
+    assert "/Users/test/very/long/path" not in msgs[0]
+
+    # Full diagnostic is preserved in task state and report
+    rep = crew.report("fail-rev")
+    assert f"error: {long_error}" in rep
+
+    # Full diagnostic is preserved in status
+    st = crew.status()
+    assert f"error (fail-rev): {long_error}" in st
+    assert f"[error: {long_error}]" in st
+
+    # Full diagnostic is preserved in delivered events record
+    events = crew.delivered_events()
+    assert events[-1]["error"] == long_error
