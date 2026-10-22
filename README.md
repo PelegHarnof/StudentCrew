@@ -1,15 +1,15 @@
 # StudentCrew
 
-**A slim coding-agent crew for students, powered by Herdr.**
+**A focused coding-agent crew for students, powered by Herdr.**
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2E7D32)](LICENSE)
 
-StudentCrew is a slimmer take on [Kun Chen's firstmate](https://github.com/kunchenguid/firstmate), whose single-coordinator, visible-crew workflow inspired it. It runs on [Herdr](https://herdr.dev).
+StudentCrew is inspired by [Kun Chen's firstmate](https://github.com/kunchenguid/firstmate), whose single-coordinator, visible-crew workflow pioneered this approach. It runs on [Herdr](https://herdr.dev).
 
-Many students have access to several AI coding tools, each with its own usage limits. Coordinating them by hand costs attention, and asking one agent to check on the others costs its usage. StudentCrew gives you one conversation: you talk to Codex, and it hands work to Kiro and AGY, checks their reports and brings the results back. Each worker runs in a visible Herdr tab and its own Git worktree. A small local Python watcher wakes the coordinator only when a worker finishes or needs attention, so there are no timed model check-ins.
+Many students have access to several AI coding tools through eligible student offers or promotions, each with its own allowances and web or terminal interfaces. In practice, switching between separate CLIs and watching multiple tabs takes attention, and available usage often sits idle. StudentCrew organizes these tools into a focused crew managed from a single conversation: you talk to Codex as coordinator, which delegates tasks to Kiro and AGY, collects their reports, and checks with you before merging. Each worker runs in a visible Herdr tab and its own Git worktree, cutting down on context switching so students can make practical use of their existing tools and allowances.
 
-StudentCrew's code is free under the MIT license and has no third-party runtime Python dependencies. The agents are separate products: you need your own accounts, and their access, models and limits follow their own terms.
+StudentCrew's code is free under the MIT license and has no third-party runtime Python dependencies. The coordinated agents are separate products: you supply your own accounts, and their access, models and limits depend on individual vendor plans and eligibility (see [docs/STUDENT_OFFERS.md](docs/STUDENT_OFFERS.md)).
 
 ## How it works
 
@@ -32,6 +32,7 @@ flowchart LR
 - Each worker gets a written brief and finishes with a report; the coordinator reads reports, not terminal output.
 - Every build is reviewed automatically by a fresh AGY session before the coordinator sees it.
 - Changes stay on a local `crew/<task-id>` branch until you approve the merge. Workers never push or open PRs.
+- A local Python watcher notifies the coordinator when a worker finishes or needs attention.
 - Routing is plain-language rules in [config/routes.md](config/routes.md); models and launch arguments are in [config/agents.json](config/agents.json). Personal overrides go in the ignored `config/agents.local.json`.
 - Task state lives in the ignored `state/` and `.crew/` directories; worktrees default to `~/.studentcrew/worktrees`.
 
@@ -121,15 +122,15 @@ More: [contributing](CONTRIBUTING.md), [security](SECURITY.md), [student access]
 
 ## How it differs from firstmate
 
-Firstmate is the broader orchestration project. StudentCrew narrows the same idea to one user and one runtime:
+Firstmate is the broader orchestration project. StudentCrew deliberately focuses on a smaller preset workflow:
 
+- **Focused workflow:** preset roles (Codex coordinates, Kiro handles demanding builds, AGY covers routine work and reviews) designed to make practical use of available tool allowances from one conversation.
 - **One runtime:** Herdr owns terminals, agent state and messaging.
-- **Three roles:** Codex coordinates, Kiro takes hard builds, AGY covers routine work and review.
 - **Small control surface:** plain routing rules, short briefs, local reports and an event-driven watcher.
 - **Local delivery:** branches and approved merges, with no required PR or publishing pipeline.
-- **Less machinery:** no fleet hierarchy, quota engine, token telemetry or benchmark tooling.
+- **Less machinery:** no fleet hierarchy, quota engine or token telemetry.
 
-It is an independent implementation and does not aim to replace firstmate.
+It is an independent implementation and does not aim to replace firstmate. Models and profiles are configurable ([config/agents.json](config/agents.json)) and are not limited to student-only tiers; users supply their own accounts under vendor terms.
 
 ## Roadmap
 
