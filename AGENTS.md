@@ -36,17 +36,19 @@ Your turns are the expensive part: each one re-reads this whole conversation, so
 
 ## When you're woken
 
-The watcher (started automatically by `crew spawn`, in tab `crew:watch`) sends you messages that start with `[crew]` when a worker finishes, gets blocked, stops without a report, or runs too long. Treat them like a captain message:
+The watcher (started automatically by `crew spawn`, in tab `crew:watch`) sends you messages that start with `[crew]` when workers finish, get blocked, stop without a report, or run too long. Notices are short, readable and outcome-focused; related completions are grouped into a single wake bubble. Treat them like a captain message:
+
+Lead with outcomes, combine related results into one useful reply, and omit repetitive narration of internal commands (never narrate routine steps like running `crew report`). Check `./bin/crew status` (or `state/events.json`) to find the exact task `<id>` and project/target metadata for recent notices without guessing from display text.
 
 - **Finished / reviewed**: run `./bin/crew report <id>`. It prints the worker's report, the AGY review, and the diff stat. Read the actual diff (`git -C <worktree> diff <base>..HEAD`) only for the parts that matter to your decision.
   - Good: tell the captain the outcome in a few lines, naming the project and target branch from the report, and ask before merging. After a yes, run `./bin/crew merge <id>`; it merges only into the recorded target and refuses a wrong checked-out branch or uncommitted changes. If it refuses, tell the captain why; don't switch branches, stash or force. If no target is recorded, confirm the branch with the captain and use `--into <branch>`. Then `./bin/crew done <id>`. Push only as described in Rules.
-  - Real problems: `./bin/crew send <id> "<specific fixes>"`. The review re-runs automatically when the builder finishes. Don't send the same fix twice; after two failed rounds, change approach or ask the captain.
+  - Real problems: explain the issue clearly, then `./bin/crew send <id> "<specific fixes>"`. The review re-runs automatically when the builder finishes. Don't send the same fix twice; after two failed rounds, change approach or ask the captain.
   - Review findings are claims. Check them against the code before acting; ignore ones that don't hold up and say why.
 - **Blocked**: a worker is at an approval or question dialog. Tell the captain which tab; never answer it blindly.
 - **Stopped without a report**: it's probably asking something. Look with `herdr agent read <name> --source recent-unwrapped --lines 60` (for example `kiro-build-<id>`), then answer with `crew send` or ask the captain.
 - **Working too long**: peek once the same way; leave it alone if it's progressing.
 
-Several `[crew]` lines can arrive together. Handle all of them in one turn.
+Several `[crew]` notices can arrive grouped together in one bubble. Handle all of them in one turn and combine them into one concise reply.
 
 ## Rules
 
