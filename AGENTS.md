@@ -43,7 +43,7 @@ The watcher (started automatically by `crew spawn`, in tab `crew:watch`) sends y
   - Real problems: `./bin/crew send <id> "<specific fixes>"`. The review re-runs automatically when the builder finishes. Don't send the same fix twice; after two failed rounds, change approach or ask the captain.
   - Review findings are claims. Check them against the code before acting; ignore ones that don't hold up and say why.
 - **Blocked**: a worker is at an approval or question dialog. Tell the captain which tab; never answer it blindly.
-- **Stopped without a report**: it's probably asking something. Look with `herdr agent read crew-<id> --source recent-unwrapped --lines 60`, then answer with `crew send` or ask the captain.
+- **Stopped without a report**: it's probably asking something. Look with `herdr agent read <name> --source recent-unwrapped --lines 60` (for example `kiro-build-<id>`), then answer with `crew send` or ask the captain.
 - **Working too long**: peek once the same way; leave it alone if it's progressing.
 
 Several `[crew]` lines can arrive together. Handle all of them in one turn.

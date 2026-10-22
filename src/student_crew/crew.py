@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -517,6 +518,87 @@ def resolve_target(repo: Path, base: str, target: str | None) -> str | None:
     return None
 
 
+ROLE_MAP = {
+    "build": "build",
+    "scout": "research",
+    "review": "review",
+    "test": "test",
+}
+
+
+def task_tab(task: dict) -> str:
+    """Label of the worker's Herdr tab, falling back safely for legacy tasks."""
+    if task.get("tab_label"):
+        return task["tab_label"]
+    name = task.get("name", "")
+    if name.startswith("crew-"):
+        return f"crew:{task['id']}"
+    return name or f"crew:{task['id']}"
+
+
+def worker_name_and_label(tid: str, agent: str, kind: str, parent: dict | None = None) -> tuple[str, str]:
+    """Compute Herdr agent name and tab label for a worker.
+
+    Puts agent and role before task:
+    - build -> build
+    - scout -> research
+    - review -> review
+    - test -> test
+
+    Herdr agent name limit is 32 characters, matching [a-z][a-z0-9_-]{0,31}.
+    If the name exceeds 32 characters, it is shortened deterministically with a
+    collision-resistant hash suffix while keeping agent and role up front.
+    """
+    role = ROLE_MAP.get(kind, kind)
+
+    # Base task identifier for the name
+    if parent and parent.get("id"):
+        task_base = parent["id"]
+    elif kind == "review" and tid.endswith("-r"):
+        task_base = tid[:-2]
+    elif kind == "review" and re.search(r"-r\d+$", tid):
+        task_base = re.sub(r"-r\d+$", "", tid)
+    else:
+        task_base = tid
+
+    # Sanitize agent: must start with [a-z] and contain only [a-z0-9_-]
+    clean_agent = re.sub(r"[^a-z0-9_-]", "-", agent.lower()).strip("-")
+    if not clean_agent or not clean_agent[0].isalpha():
+        clean_agent = f"a{clean_agent}"
+    clean_role = re.sub(r"[^a-z0-9_-]", "-", role.lower()).strip("-")
+    clean_task = re.sub(r"[^a-z0-9_-]", "-", task_base.lower()).strip("-")
+    if not clean_task:
+        clean_task = "task"
+
+    full_candidate = f"{clean_agent}-{clean_role}-{clean_task}"
+    if len(full_candidate) <= 32:
+        return full_candidate, full_candidate
+
+    # Deterministic collision-resistant hash of full task context
+    hash_key = f"{agent}:{kind}:{tid}"
+    h = hashlib.sha256(hash_key.encode("utf-8")).hexdigest()[:6]
+
+    # Ensure prefix leaves at least 8 chars for "{task_part}-{h}" (where task_part is at least 1 char)
+    prefix = f"{clean_agent}-{clean_role}-"
+    if len(prefix) > 24:
+        max_agent_len = max(1, 24 - len(clean_role) - 2)
+        clean_agent = clean_agent[:max_agent_len].rstrip("-")
+        prefix = f"{clean_agent}-{clean_role}-"
+
+    space_for_task_and_hash = 32 - len(prefix)  # always >= 8
+    space_for_task = space_for_task_and_hash - 7  # 7 for "-{h}"
+    if space_for_task > 0:
+        task_part = clean_task[:space_for_task].rstrip("-")
+        if task_part:
+            name = f"{prefix}{task_part}-{h}"
+        else:
+            name = f"{prefix.rstrip('-')}-{h}"
+    else:
+        name = f"{prefix.rstrip('-')}-{h}"
+
+    return name, name
+
+
 def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None, parent=None, autowatch=True):
     require_herdr()
     cfg = config()
@@ -550,9 +632,10 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
     report = crew_dir / f"{tid}.report.md"
     if review is None:
         review = kind == "build" and cfg.get("review_builds", True)
+    name, tab_label = worker_name_and_label(tid, agent, kind, parent=parent)
     task = {"id": tid, "agent": agent, "kind": kind, "task": text.strip(), "repo": str(repo),
             "worktree": str(worktree), "owns_worktree": owns_worktree, "branch": branch, "base": base_sha,
-            "report": str(report), "name": f"crew-{tid}", "review": bool(review),
+            "report": str(report), "name": name, "tab_label": tab_label, "review": bool(review),
             "parent": parent["id"] if parent else None, "reviewer": None, "phase": "starting",
             "created": time.time(), "prompted_at": None, "prev": None, "seq": None, "notified": None,
             "tab_id": None, "pane_id": None}
@@ -567,7 +650,7 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
                   "BASE": base_sha, "REPORT": report, "EVIDENCE": crew_dir / f"{tid}-evidence",
                   "PARENT_ID": parent["id"] if parent else "", "PARENT_REPORT": parent["report"] if parent else ""}
         (crew_dir / f"{tid}.brief.md").write_text(render(kind, values), encoding="utf-8")
-        tab = herdr("tab", "create", "--cwd", str(worktree), "--label", f"crew:{tid}", "--no-focus")
+        tab = herdr("tab", "create", "--cwd", str(worktree), "--label", task["tab_label"], "--no-focus")
         task["tab_id"] = tab["tab"]["tab_id"]
         task["pane_id"] = tab["root_pane"]["pane_id"]
         save(task)
@@ -603,7 +686,7 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
 
 
 def prompt(task: dict, text: str) -> None:
-    herdr("agent", "prompt", task["name"], text)
+    herdr("agent", "prompt", task.get("name") or f"crew-{task['id']}", text)
     # "prompted" is not "working": the agent may still look idle for a moment after submission.
     task.update(phase="working", prompted_at=time.time(), prev="prompted", notified=None)
     save(task)
@@ -705,8 +788,9 @@ def status() -> str:
     lines.append(f"{'ID':<26}{'AGENT':<8}{'KIND':<8}{'PHASE':<11}{'HERDR':<9}{'AGE':<6}PROJECT")
     for t in rows:
         age = f"{int((time.time() - t['created']) / 60)}m"
+        tname = t.get("name") or f"crew-{t['id']}"
         lines.append(f"{t['id']:<26}{t.get('agent', '?'):<8}{t.get('kind', '?'):<8}{t.get('phase', '?'):<11}"
-                     f"{live.get(t.get('name'), '-'):<9}{age:<6}{where(t) if 'repo' in t else '?'}")
+                     f"{live.get(tname, '-'):<9}{age:<6}{where(t) if 'repo' in t else '?'}")
     return "\n".join(lines)
 
 
@@ -932,7 +1016,7 @@ def finished(task: dict) -> None:
     if not fresh:
         task["phase"] = "no-report"
         notify(f"{task['id']} ({task['agent']}, {where(task)}) stopped without writing its report; it may be asking a "
-               f"question. Look at tab crew:{task['id']} or reply with `crew send {task['id']} \"...\"`.")
+               f"question. Look at tab {task_tab(task)} or reply with `crew send {task['id']} \"...\"`.")
         return
     task["phase"] = "reported"
     if task["kind"] == "build" and task["review"]:
@@ -995,7 +1079,7 @@ def _tick_task(tid: str, by_name: dict, cfg: dict) -> None:
     task = load(tid)  # reload: handling one task can update another (builder <-> reviewer)
     if task["phase"] not in ACTIVE:
         return
-    info = by_name.get(task["name"])
+    info = by_name.get(task.get("name") or f"crew-{task['id']}")
     if info is None:
         if task["phase"] != "starting":
             task["phase"] = "exited"
@@ -1006,7 +1090,7 @@ def _tick_task(tid: str, by_name: dict, cfg: dict) -> None:
     if state == "blocked":
         if task["notified"] != "blocked":
             task.update(phase="blocked", notified="blocked")
-            notify(f"{task['id']} ({task['agent']}, {where(task)}) is waiting on an approval or question in tab crew:{task['id']}. "
+            notify(f"{task['id']} ({task['agent']}, {where(task)}) is waiting on an approval or question in tab {task_tab(task)}. "
                    "Ask the captain; don't answer it blindly.")
     elif state == "working":
         task["phase"] = "working"
@@ -1119,7 +1203,7 @@ def main(argv=None) -> int:
             task = spawn(args.id, args.agent, args.repo, args.kind, text, base=args.base, target=args.target,
                          review=False if args.no_review else None)
             note = " (startup is waiting on a dialog; the watcher will tell you)" if task["phase"] == "blocked" else ""
-            print(f"{task['id']}: {task['agent']} {task['kind']} started in tab crew:{task['id']}{note}\n"
+            print(f"{task['id']}: {task['agent']} {task['kind']} started in tab {task_tab(task)}{note}\n"
                   f"project {where(task)} · worktree {task['worktree']} · branch {task['branch']}")
             bound = _state("watch.json", {}).get("coordinator")
             if watcher_pid() and bound != os.environ.get("HERDR_PANE_ID"):
