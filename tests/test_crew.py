@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -141,9 +142,13 @@ def test_spawn_creates_branch_worktree_brief_and_starts_agent(env):
     brief = (wt / ".crew" / "login-fix.brief.md").read_text()
     assert "Fix the login bug" in brief and "{{" not in brief
     assert "/.crew/" in (repo / ".git" / "info" / "exclude").read_text()
-    agent = fake.state["agents"]["crew-login-fix"]
+    agent = fake.state["agents"]["kiro-build-login-fix"]
     assert agent["argv"] == ["chat", "--model", "claude-opus-5.5", "--trust-all-tools"]
     assert "login-fix.brief.md" in agent["prompts"][0]
+    assert task["name"] == "kiro-build-login-fix"
+    assert task["tab_label"] == "kiro-build-login-fix"
+    tab_calls = fake.calls("tab", "create")
+    assert tab_calls[0][tab_calls[0].index("--label") + 1] == "kiro-build-login-fix"
     assert crew.load("login-fix")["phase"] == "working"
     assert subprocess.run(["git", "-C", str(wt), "status", "--porcelain"], capture_output=True, text=True).stdout == ""
 
@@ -165,16 +170,18 @@ def test_build_finish_chains_to_agy_review_then_wakes_coordinator_once(env):
     crew.tick("w1:p0", crew.config())          # working, nothing to report
     assert coordinator_messages(fake) == []
     write_report(task)
-    fake.finish("crew-feat")
+    fake.finish("kiro-build-feat")
     crew.tick("w1:p0", crew.config())
     builder = crew.load("feat")
     assert builder["phase"] == "reviewing" and builder["reviewer"] == "feat-r"
     reviewer = crew.load("feat-r")
     assert reviewer["worktree"] == builder["worktree"] and not reviewer["owns_worktree"]
-    assert fake.state["agents"]["crew-feat-r"]["argv"][:2] == ["--model", "gemini-3.8-flash-high"]
+    assert reviewer["name"] == "agy-review-feat"
+    assert reviewer["tab_label"] == "agy-review-feat"
+    assert fake.state["agents"]["agy-review-feat"]["argv"][:2] == ["--model", "gemini-3.8-flash-high"]
     assert coordinator_messages(fake) == []     # Codex is not woken between build and review
     write_report(reviewer, "Verdict: approve\n")
-    fake.finish("crew-feat-r")
+    fake.finish("agy-review-feat")
     crew.tick("w1:p0", crew.config())
     msgs = coordinator_messages(fake)
     assert len(msgs) == 1 and "feat built by kiro and reviewed by agy" in msgs[0] and msgs[0].startswith("[crew]")
@@ -186,12 +193,12 @@ def test_build_finish_chains_to_agy_review_then_wakes_coordinator_once(env):
 def test_fix_round_reprompts_existing_reviewer(env):
     crew, fake, repo = env
     task = crew.spawn("feat", "kiro", str(repo), "build", "Add a feature")
-    write_report(task); fake.finish("crew-feat"); crew.tick("w1:p0", crew.config())
-    write_report(crew.load("feat-r"), "Verdict: changes-needed\n"); fake.finish("crew-feat-r"); crew.tick("w1:p0", crew.config())
+    write_report(task); fake.finish("kiro-build-feat"); crew.tick("w1:p0", crew.config())
+    write_report(crew.load("feat-r"), "Verdict: changes-needed\n"); fake.finish("agy-review-feat"); crew.tick("w1:p0", crew.config())
     crew.send("feat", "Fix finding 1")
-    assert fake.state["agents"]["crew-feat"]["prompts"][-1] == "Fix finding 1"
-    write_report(crew.load("feat")); fake.finish("crew-feat"); crew.tick("w1:p0", crew.config())
-    prompts = fake.state["agents"]["crew-feat-r"]["prompts"]
+    assert fake.state["agents"]["kiro-build-feat"]["prompts"][-1] == "Fix finding 1"
+    write_report(crew.load("feat")); fake.finish("kiro-build-feat"); crew.tick("w1:p0", crew.config())
+    prompts = fake.state["agents"]["agy-review-feat"]["prompts"]
     assert len(prompts) == 2 and "Re-review" in prompts[-1]
     assert len(fake.calls("agent", "start")) == 2  # no third agent
 
@@ -199,7 +206,7 @@ def test_fix_round_reprompts_existing_reviewer(env):
 def test_scout_finish_wakes_coordinator_directly(env):
     crew, fake, repo = env
     task = crew.spawn("map-auth", "agy", str(repo), "scout", "Map the auth flow")
-    write_report(task); fake.finish("crew-map-auth"); crew.tick("w1:p0", crew.config())
+    write_report(task); fake.finish("agy-research-map-auth"); crew.tick("w1:p0", crew.config())
     assert crew.load("map-auth")["phase"] == "reported"
     assert "map-auth (agy scout, " in coordinator_messages(fake)[0]
     assert f"{crew.project_label(task['repo'])} -> main) finished" in coordinator_messages(fake)[0]
@@ -209,13 +216,13 @@ def test_scout_finish_wakes_coordinator_directly(env):
 def test_stop_without_report_and_blocked_are_reported_once(env):
     crew, fake, repo = env
     crew.spawn("q", "agy", str(repo), "build", "Do it")
-    fake.edit(lambda s: s["agents"]["crew-q"].update(agent_status="blocked"))
+    fake.edit(lambda s: s["agents"]["agy-build-q"].update(agent_status="blocked"))
     crew.tick("w1:p0", crew.config()); crew.tick("w1:p0", crew.config())
     msgs = coordinator_messages(fake)
-    assert len(msgs) == 1 and "waiting on an approval" in msgs[0]
-    fake.finish("crew-q"); crew.tick("w1:p0", crew.config())
+    assert len(msgs) == 1 and "waiting on an approval" in msgs[0] and "agy-build-q" in msgs[0]
+    fake.finish("agy-build-q"); crew.tick("w1:p0", crew.config())
     msgs = coordinator_messages(fake)
-    assert len(msgs) == 2 and "without writing its report" in msgs[1]
+    assert len(msgs) == 2 and "without writing its report" in msgs[1] and "agy-build-q" in msgs[1]
     assert crew.load("q")["phase"] == "no-report"
 
 
@@ -223,7 +230,7 @@ def test_wake_waits_while_coordinator_is_busy(env):
     crew, fake, repo = env
     task = crew.spawn("s", "agy", str(repo), "scout", "Look")
     fake.edit(lambda s: s["agents"]["coordinator"].update(agent_status="working"))
-    write_report(task); fake.finish("crew-s"); crew.tick("w1:p0", crew.config())
+    write_report(task); fake.finish("agy-research-s"); crew.tick("w1:p0", crew.config())
     assert coordinator_messages(fake) == [] and json.loads((crew.state_dir() / "outbox.json").read_text())
     fake.edit(lambda s: s["agents"]["coordinator"].update(agent_status="idle"))
     crew.tick("w1:p0", crew.config())
@@ -237,21 +244,21 @@ def test_blocked_startup_gets_brief_once_cleared(env):
     assert task["phase"] == "blocked"
     crew.tick("w1:p0", crew.config())
     assert "waiting on an approval" in coordinator_messages(fake)[0]
-    fake.edit(lambda s: s["agents"]["crew-trust"].update(agent_status="idle"))
+    fake.edit(lambda s: s["agents"]["agy-test-trust"].update(agent_status="idle"))
     crew.tick("w1:p0", crew.config())
-    assert "trust.brief.md" in fake.state["agents"]["crew-trust"]["prompts"][0]
+    assert "trust.brief.md" in fake.state["agents"]["agy-test-trust"]["prompts"][0]
     assert crew.load("trust")["phase"] == "working"
 
 
 def test_idle_right_after_prompt_is_not_mistaken_for_finished(env):
     crew, fake, repo = env
     crew.spawn("slow", "agy", str(repo), "build", "Do it", review=False)
-    fake.edit(lambda s: s["agents"]["crew-slow"].update(agent_status="idle"))  # turn not started yet
+    fake.edit(lambda s: s["agents"]["agy-build-slow"].update(agent_status="idle"))  # turn not started yet
     crew.tick("w1:p0", crew.config())
     assert crew.load("slow")["phase"] == "working" and coordinator_messages(fake) == []
-    fake.edit(lambda s: s["agents"]["crew-slow"].update(agent_status="working"))
+    fake.edit(lambda s: s["agents"]["agy-build-slow"].update(agent_status="working"))
     crew.tick("w1:p0", crew.config())
-    fake.finish("crew-slow")
+    fake.finish("agy-build-slow")
     crew.tick("w1:p0", crew.config())
     assert "without writing its report" in coordinator_messages(fake)[0]
 
@@ -259,7 +266,7 @@ def test_idle_right_after_prompt_is_not_mistaken_for_finished(env):
 def test_prompt_that_never_starts_is_reported(env):
     crew, fake, repo = env
     task = crew.spawn("stuck", "agy", str(repo), "build", "Do it", review=False)
-    fake.edit(lambda s: s["agents"]["crew-stuck"].update(agent_status="idle"))
+    fake.edit(lambda s: s["agents"]["agy-build-stuck"].update(agent_status="idle"))
     task = crew.load("stuck"); task["prompted_at"] -= 600; crew.save(task)
     crew.tick("w1:p0", crew.config())
     assert crew.load("stuck")["phase"] == "no-report"
@@ -298,3 +305,99 @@ def test_cli_status_and_doctor_run(env, capsys):
     assert crew.main(["doctor"]) == 0
     assert "agents: kiro, agy, agy-unattended" in capsys.readouterr().out
     assert crew.main(["report", "nope"]) == 2
+
+
+def test_worker_name_and_label_canonical_and_shortening():
+    from student_crew import crew
+    herdr_pattern = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
+
+    # 1. Canonical examples from brief
+    name, tab = crew.worker_name_and_label("login", "kiro", "build")
+    assert name == "kiro-build-login" and tab == "kiro-build-login"
+
+    name, tab = crew.worker_name_and_label("student-offers", "agy", "scout")
+    assert name == "agy-research-student-offers" and tab == "agy-research-student-offers"
+
+    name, tab = crew.worker_name_and_label("login-r", "agy", "review", parent={"id": "login"})
+    assert name == "agy-review-login" and tab == "agy-review-login"
+
+    name, tab = crew.worker_name_and_label("e2e", "agy", "test")
+    assert name == "agy-test-e2e" and tab == "agy-test-e2e"
+
+    # 2. 24-character task IDs and long name shortening
+    long_tid1 = "twenty-four-character-01"
+    long_tid2 = "twenty-four-character-02"
+    assert len(long_tid1) == 24 and len(long_tid2) == 24
+
+    for agent in ("kiro", "agy", "agy-unattended"):
+        for kind in ("build", "scout", "review", "test"):
+            parent = {"id": long_tid1} if kind == "review" else None
+            n1, t1 = crew.worker_name_and_label(long_tid1, agent, kind, parent=parent)
+            parent2 = {"id": long_tid2} if kind == "review" else None
+            n2, t2 = crew.worker_name_and_label(long_tid2, agent, kind, parent=parent2)
+
+            assert len(n1) <= 32 and len(t1) <= 32
+            assert len(n2) <= 32 and len(t2) <= 32
+            assert herdr_pattern.fullmatch(n1), f"Invalid Herdr agent name: {n1}"
+            assert herdr_pattern.fullmatch(n2), f"Invalid Herdr agent name: {n2}"
+            # Deterministic
+            assert crew.worker_name_and_label(long_tid1, agent, kind, parent=parent)[0] == n1
+            # Collision-resistant: distinct tasks produce distinct names
+            assert n1 != n2, f"Collision between {long_tid1} and {long_tid2}: {n1}"
+
+    # 3. Custom profiles and sanitization
+    n, t = crew.worker_name_and_label("task-1", "My_Custom_Profile_Very_Long", "scout")
+    assert len(n) <= 32
+    assert herdr_pattern.fullmatch(n)
+    assert n.startswith("m")  # lowercased, valid leading letter
+
+    n, t = crew.worker_name_and_label("task-2", "99agent", "build")
+    assert len(n) <= 32
+    assert herdr_pattern.fullmatch(n)
+    assert n[0].isalpha()  # prepended valid leading letter
+
+
+def test_legacy_task_compatibility(env):
+    crew, fake, repo = env
+    import time
+    legacy = {
+        "id": "legacy-task",
+        "agent": "kiro",
+        "kind": "build",
+        "task": "Legacy build",
+        "repo": str(repo),
+        "worktree": str(repo),
+        "owns_worktree": False,
+        "branch": "crew/legacy-task",
+        "base": "HEAD",
+        "report": str(repo / "report.md"),
+        "name": "crew-legacy-task",
+        "phase": "working",
+        "created": time.time(),
+        "prompted_at": time.time(),
+        "prev": "working",
+        "seq": 0,
+        "notified": None,
+        "tab_id": "w1:t99",
+        "pane_id": "w1:p99",
+    }
+    crew.save(legacy)
+
+    # Legacy tab label falls back to crew:legacy-task
+    assert crew.task_tab(legacy) == "crew:legacy-task"
+
+    # Status shows live Herdr status using stored name
+    fake.edit(lambda s: s["agents"].update({"crew-legacy-task": {"name": "crew-legacy-task", "pane_id": "w1:p99", "agent_status": "blocked"}}))
+    assert "crew-legacy-task" in fake.state["agents"]
+    st = crew.status()
+    assert "legacy-task" in st
+    assert "blocked" in st
+
+    # Watcher processes legacy task using stored name and notifies with legacy tab label
+    crew.tick("w1:p0", crew.config())
+    msgs = coordinator_messages(fake)
+    assert any("legacy-task" in m and "tab crew:legacy-task" in m for m in msgs)
+
+    # Send messages legacy worker via stored name
+    crew.send("legacy-task", "follow-up instruction")
+    assert fake.state["agents"]["crew-legacy-task"]["prompts"][-1] == "follow-up instruction"
