@@ -707,6 +707,8 @@ def report(tid: str) -> str:
            f"project: {where(task)} · branch {task['branch']} · base {task['base'][:12]}"]
     if task.get("merged"):
         out.append(f"merged into {task['merged']['into']} at {task['merged']['head'][:12]}")
+    if task.get("error"):
+        out.append(f"error: {task['error']}")
     out.append(_read_or(task["report"], "(no report yet)"))
     if task.get("reviewer"):
         reviewer = load(task["reviewer"])
@@ -792,6 +794,8 @@ def status() -> str:
             tname = t.get("name") or f"crew-{t['id']}"
             lines.append(f"{t['id']:<26}{t.get('agent', '?'):<8}{t.get('kind', '?'):<8}{t.get('phase', '?'):<11}"
                          f"{live.get(tname, '-'):<9}{age:<6}{where(t) if 'repo' in t else '?'}")
+            if t.get("error"):
+                lines.append(f"  error ({t['id']}): {t['error']}")
     evs = delivered_events(5)
     if evs:
         lines.append("recent notices:")
@@ -799,7 +803,8 @@ def status() -> str:
             t_str = time.strftime("%H:%M", time.localtime(ev["time"])) if ev.get("time") else ""
             tid = ev.get("id") or "?"
             evt = ev.get("event") or "notice"
-            lines.append(f"  {t_str} {tid} ({evt}): {ev.get('text', '')}".strip())
+            diag = f" [error: {ev['error']}]" if ev.get("error") else ""
+            lines.append(f"  {t_str} {tid} ({evt}): {ev.get('text', '')}{diag}".strip())
     return "\n".join(lines)
 
 
@@ -993,10 +998,6 @@ def agent_label(agent: str) -> str:
     return agent.capitalize()
 
 
-def ready_verb(title: str) -> str:
-    return "are ready" if title.lower().endswith("docs") else "is ready"
-
-
 def task_meta(task: dict, **extra) -> dict:
     meta = {
         "id": task.get("id"),
@@ -1029,6 +1030,7 @@ def record_event(item: dict) -> None:
         "target_branch": meta.get("target_branch"),
         "branch": meta.get("branch"),
         "tab": meta.get("tab"),
+        "error": item.get("error") or meta.get("error"),
         "time": item.get("time", time.time()),
         "text": item.get("text", "") if isinstance(item, dict) else str(item),
     }
@@ -1046,7 +1048,8 @@ def delivered_events(limit: int = 10) -> list[dict]:
 
 
 def notify(text: str, *, task_id: str | None = None, urgent: bool = True,
-           event: str = "", metadata: dict | None = None, now: float | None = None) -> None:
+           event: str = "", metadata: dict | None = None, error: str | None = None,
+           now: float | None = None) -> None:
     path = state_dir() / "outbox.json"
     pending = read_json(path, [])
     item = {
@@ -1054,6 +1057,7 @@ def notify(text: str, *, task_id: str | None = None, urgent: bool = True,
         "task_id": task_id,
         "urgent": bool(urgent),
         "event": event,
+        "error": error,
         "time": time.time() if now is None else now,
         "metadata": metadata or {},
     }
@@ -1168,21 +1172,22 @@ def finished(task: dict, *, now: float | None = None) -> None:
                 task["reviewer"] = reviewer["id"]
             task["phase"] = "reviewing"
         except CrewError as error:
-            notify(f"{title} finished but its review could not start: {error}.",
-                   task_id=task["id"], urgent=True, event="error", metadata=task_meta(task), now=now)
+            task["error"] = str(error)
+            save(task)
+            notify(f"{title}: review could not start.",
+                   task_id=task["id"], urgent=True, event="error", error=str(error),
+                   metadata=task_meta(task, error=str(error)), now=now)
         return
     if task.get("parent"):
         parent = load(task["parent"])
         parent["phase"] = "reviewed"
         save(parent)
         ptitle = task_title(parent)
-        pverb = ready_verb(ptitle)
-        notify(f"{ptitle} {pverb} ({agent_label(parent['agent'])} build, {agent_label(task['agent'])} review).",
+        notify(f"{ptitle}: ready for review.",
                task_id=parent["id"], urgent=False, event="ready",
                metadata=task_meta(parent, reviewer=task["agent"]), now=now)
     else:
-        verb = ready_verb(title)
-        notify(f"{title} {verb} ({agent_label(task['agent'])} {task['kind']}).",
+        notify(f"{title}: report ready.",
                task_id=task["id"], urgent=False, event="ready", metadata=task_meta(task), now=now)
 
 
@@ -1208,10 +1213,18 @@ def tick(coordinator: str, cfg: dict, *, now: float | None = None) -> list[str]:
         except (CrewError, OSError, ValueError, KeyError, TypeError) as error:
             problems.append(f"{tid}: {error!r}")
             print(f"{time.strftime('%H:%M:%S')} task {tid} skipped: {error!r}", file=sys.stderr, flush=True)
+            try:
+                t_obj = load(tid)
+                t_obj["error"] = str(error)
+                save(t_obj)
+            except Exception:
+                pass
             if f"task:{tid}" not in _SURFACED:
                 _SURFACED.add(f"task:{tid}")
-                notify(f"The watcher could not process task {tid}: {error}; other tasks continue.",
-                       task_id=tid, urgent=True, event="error", now=now)
+                title = task_title(tid)
+                notify(f"{title}: task processing error; other tasks continue.",
+                       task_id=tid, urgent=True, event="error", error=str(error),
+                       metadata={"id": tid, "error": str(error)}, now=now)
     deliver(coordinator, agents, cfg, now=now)
     return problems
 
@@ -1264,8 +1277,6 @@ def _tick_task(tid: str, by_name: dict, cfg: dict, *, now: float | None = None) 
                     finished(task, now=now)
             elif task["prev"] == "prompted":
                 state = "prompted"  # keep waiting for the turn to start
-    task["prev"], task["seq"] = state, seq
-    save(task)
     task["prev"], task["seq"] = state, seq
     save(task)
 
