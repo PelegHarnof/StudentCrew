@@ -5,7 +5,7 @@
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2E7D32)](LICENSE)
 
-StudentCrew is inspired by [Kun Chen's firstmate](https://github.com/kunchenguid/firstmate), whose single-coordinator, visible-crew workflow pioneered this approach. It runs on [Herdr](https://herdr.dev).
+StudentCrew is inspired by [Kun Chen's firstmate](https://github.com/kunchenguid/firstmate) and its single-coordinator, visible-crew workflow. It runs on [Herdr](https://herdr.dev).
 
 Many students have access to several AI coding tools through eligible student offers or promotions, each with its own allowances and web or terminal interfaces. In practice, switching between separate CLIs and watching multiple tabs takes attention, and available usage often sits idle. StudentCrew organizes these tools into a focused crew managed from a single conversation: you talk to Codex as coordinator, which delegates tasks to Kiro and AGY, collects their reports, and checks with you before merging. Each worker runs in a visible Herdr tab and its own Git worktree, cutting down on context switching so students can make practical use of their existing tools and allowances.
 
