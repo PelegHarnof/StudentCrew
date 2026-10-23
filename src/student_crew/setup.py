@@ -46,7 +46,7 @@ VENDOR = {
 }
 EFFECTS = {
     ("herdr", "posix"): "installs ~/.local/bin/herdr (HERDR_INSTALL_DIR overrides); prints a PATH hint instead of editing profiles",
-    ("herdr", "windows"): "installs under %USERPROFILE%\\.herdr and adds it to your user PATH",
+    ("herdr", "windows"): "installs versioned releases under %USERPROFILE%\\.herdr; publishes %LOCALAPPDATA%\\Programs\\Herdr\\bin and updates your user PATH",
     ("codex", "posix"): "installs under ~/.codex/packages, links ~/.local/bin/codex and may add a PATH block to your shell profile",
     ("codex", "windows"): "installs under %LOCALAPPDATA%\\Programs\\OpenAI\\Codex and adds it to your user PATH",
     ("kiro", "macos"): "installs /Applications/Kiro CLI.app and links kiro-cli into ~/.local/bin; migrates an existing Amazon Q CLI",
@@ -516,8 +516,9 @@ def print_plan(plan: list[Action]) -> None:
 
 
 def print_limits(plat: Platform) -> None:
+    live_check = r"bin\live-check.cmd" if plat.os == "windows" else "./bin/live-check"
     print("\nNot checked by setup: sign-in and account/model access, the Herdr server and socket, and the full "
-          "crew workflow. Sign in separately (" + "; ".join(AUTH_STEPS) + "), then run ./bin/live-check from a "
+          "crew workflow. Sign in separately (" + "; ".join(AUTH_STEPS) + f"), then run {live_check} from a "
           f"Herdr shell; it sends AGY one small real prompt, and --kiro also spends Kiro credits. See {DOCS}.")
     for note in support_notes(plat):
         print(f"Platform: {note}")

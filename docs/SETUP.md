@@ -34,6 +34,8 @@ Each tool is reported as `ok`, `missing`, `broken` (found but does not run), `in
 
 Setup does not check sign-in, account or model access, the Herdr server and socket, or the full crew workflow. `crew doctor` does not either. After setup, sign in to each agent yourself (`codex` once, `kiro-cli login`, `agy` once in a browser), then run `./bin/live-check` from a plain Herdr shell. It sends AGY one small real prompt; `--kiro` also spends Kiro credits.
 
+On native Windows, use `bin\live-check.cmd` instead. The optional `crew` shortcut has separate Bash/Zsh and PowerShell installers; see the [README](../README.md#optional-type-crew-from-anywhere).
+
 ## Installation sources
 
 | Missing | macOS | Linux / WSL 2 | Native Windows |
