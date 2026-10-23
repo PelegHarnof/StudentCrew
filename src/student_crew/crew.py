@@ -1115,7 +1115,19 @@ def deliver(coordinator: str, agents: list[dict], cfg: dict, *, now: float | Non
         if not wake.get("codex_thread"):
             raise CrewError(f"wake.mode is codex-queue but wake.codex_thread is not set. {kept}.")
         try:
-            proc = subprocess.run(["codex", "queue", "--thread", wake["codex_thread"], "--message", message],
+            # Resolve PATHEXT on Windows as well (npm installs expose codex.cmd).
+            codex = shutil.which("codex") or "codex"
+            command = [codex]
+            if Path(codex).suffix.lower() in (".cmd", ".bat"):
+                # Avoid cmd.exe interpreting report text as batch syntax. Standard
+                # npm installs have this JS entrypoint beside their command shim.
+                entry = Path(codex).parent / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
+                local_node = Path(codex).with_name("node.exe")
+                node = str(local_node) if local_node.is_file() else shutil.which("node")
+                if not node or not entry.is_file():
+                    raise CrewError(f"codex queue: unsupported batch wrapper; use native Codex, a standard npm install with Node, or wake.mode herdr. {kept}.")
+                command = [node, str(entry)]
+            proc = subprocess.run([*command, "queue", "--thread", wake["codex_thread"], "--message", message],
                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
         except FileNotFoundError as error:
             raise CrewError(f"codex queue: codex is not on PATH. {kept}.") from error

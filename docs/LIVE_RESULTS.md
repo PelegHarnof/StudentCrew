@@ -2,7 +2,7 @@
 
 What has been verified, where, and how. "Live" means real Herdr and real signed-in agents; "fixture" means the automated suite with a fake Herdr, temporary Git repositories and no agents.
 
-Current as of commit `687ecc3` (version 0.2.0).
+Live-workflow baseline: commit `687ecc3` (version 0.2.0). For the October 22 shortcut and portability audit, see [PORTABILITY.md](PORTABILITY.md).
 
 ## Platform matrix
 

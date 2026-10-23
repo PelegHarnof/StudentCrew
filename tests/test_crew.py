@@ -129,6 +129,26 @@ def coordinator_messages(fake):
     return fake.state["agents"]["coordinator"].get("prompts", [])
 
 
+@pytest.mark.skipif(os.name != "nt", reason="Windows npm command lookup")
+def test_windows_codex_queue_npm_shim(env, tmp_path, monkeypatch):
+    crew, _, _ = env
+    if not shutil.which("node"):
+        pytest.skip("Node unavailable")
+    tools = tmp_path / "npm tools"
+    entry = tools / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
+    entry.parent.mkdir(parents=True)
+    entry.write_text("require('fs').writeFileSync(process.env.CREW_QUEUE_CAPTURE, JSON.stringify(process.argv.slice(2)));", encoding="utf-8")
+    # This wrapper must not run: cmd.exe would reinterpret notification text.
+    (tools / "codex.cmd").write_text("@exit /b 88\n")
+    captured = tmp_path / "queue.json"
+    monkeypatch.setenv("PATH", str(tools) + os.pathsep + os.environ["PATH"])
+    monkeypatch.setenv("CREW_QUEUE_CAPTURE", str(captured))
+    message = 'Ready: "quoted" & literal %PATH%\nsecond line'
+    crew.notify(message)
+    assert crew.deliver("w1:p0", [], {"wake": {"mode": "codex-queue", "codex_thread": "thread", "desktop_notification": False}})
+    assert json.loads(captured.read_text(encoding="utf-8")) == ["queue", "--thread", "thread", "--message", "[crew] " + message]
+
+
 def write_report(task, text="Status: done\nSummary: ok\n"):
     Path(task["report"]).write_text(text)
 
