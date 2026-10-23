@@ -1,0 +1,7 @@
+#!/bin/sh
+# Explicit opt-in; normal setup never edits shell profiles.
+set -eu
+_crew_bin=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+. "$_crew_bin/_python.sh"
+crew_find_python || { crew_python_missing; exit 2; }
+exec "$CREW_PY" "$_crew_bin/install-alias.py" "$@"
