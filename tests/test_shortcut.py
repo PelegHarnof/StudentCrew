@@ -57,10 +57,11 @@ def test_powershell_shortcut(tmp_path, ps_name, encoding):
         pytest.skip("PowerShell unavailable")
     checkout = tmp_path / "Student Crew's café checkout"
     shutil.copytree(ROOT / "bin", checkout / "bin")
+    shutil.copytree(ROOT / "src", checkout / "src")
     profile = tmp_path / "profile.ps1"
     profile.write_text("# keep existing settings\n", encoding=encoding)
     original = profile.read_bytes()
-    env = dict(os.environ)
+    env = dict(os.environ, CREW_PYTHON=sys.executable)
     env.pop("HERDR_ENV", None)
     def install():
         return subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
@@ -93,5 +94,6 @@ crew
     if os.name == "nt":
         result = subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                                  str(checkout / "bin/launch.ps1"), "--version"],
-                                capture_output=True, text=True, check=True)
+                                env=env, capture_output=True, text=True)
+        assert result.returncode == 0, (result.stdout, result.stderr)
         assert "0." in result.stdout
