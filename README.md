@@ -61,6 +61,42 @@ Then describe the work in plain language, for example:
 
 The coordinator picks a worker, dispatches it and ends its turn; you can keep talking to it meanwhile. When the work is done it summarizes the result and asks before merging. You don't need to run crew commands yourself; the coordinator uses them as described in [AGENTS.md](AGENTS.md). Run StudentCrew from this checkout; a standalone wheel install is not supported.
 
+### Optional: type `crew` from anywhere
+
+On macOS, Linux or WSL 2 with Zsh or Bash, install just one alias from your StudentCrew checkout:
+
+```sh
+./bin/install-alias
+```
+
+The installer adds `crew` to your shell configuration and prints the `source` command to activate it in your current terminal. Run that command, or open a new terminal. Use `./bin/install-alias --shell zsh` or `--shell bash` if your login shell differs from the one you use. Bash users whose login profile does not load `~/.bashrc` must source that file there. Normal setup never installs this alias; native Windows shells are not supported by this optional shortcut.
+
+Then, from any directory:
+
+```sh
+crew
+```
+
+- **Outside Herdr:** opens or attaches to a dedicated persistent Herdr session named `studentcrew`. A new session starts from the StudentCrew checkout. In its shell, run `crew` again to start the Codex coordinator.
+- **In a Herdr shell:** starts the coordinator in the StudentCrew checkout automatically. Type your request once Codex opens.
+- **With arguments**, such as `crew status` or `crew doctor`: runs the existing StudentCrew CLI. It does not open a session; commands that need Herdr still require a Herdr pane.
+
+An existing session resumes its tabs and running agents; attaching does not reset their directories or start a second coordinator. If Codex is already open, continue that conversation. Run `crew` only at a shell prompt, not in an agent's chat input. Keep the checkout at its installed path. To uninstall, remove the StudentCrew comment and `alias crew=...` line from `~/.zshrc` (or `$ZDOTDIR/.zshrc`) or `~/.bashrc`, then run `unalias crew` in the current shell. The installer refuses to replace an existing `crew` alias or function.
+
+### Where your work is saved
+
+Changing directory selects StudentCrew's launcher and coordinator instructions; it does not put all your projects inside StudentCrew. The shortcut handles that directory change for you.
+
+| Material | Default location |
+| --- | --- |
+| StudentCrew configuration and coordinator instructions | This checkout's `config/` and `AGENTS.md` |
+| Task records and watcher state | This checkout's ignored `state/` directory |
+| Worker code and research files | Separate Git worktrees under `~/.studentcrew/worktrees/<project>-<task-id>/` |
+| Worker briefs, reports and evidence | The worker's ignored `.crew/` directory inside its worktree |
+| Approved code changes | Merged into the target project's recorded branch in its own repository |
+
+Tell the coordinator which project to work on, including its absolute path. It passes that repository to workers. A worktree contains project files, not only messages. Research destinations depend on the task brief; ask for lasting research to be saved in the target project's research folder. Before marking a task done, preserve any needed reports or evidence in the permanent project folder: cleanup removes the worker's worktree, including its ignored `.crew/` files. `CREW_HOME` and `CREW_WORKTREES` can override the default state/configuration and worktree locations. Provider chat history follows each provider's own storage rules; StudentCrew's task records are not a complete chat archive.
+
 ## Platforms
 
 | Environment | Status |

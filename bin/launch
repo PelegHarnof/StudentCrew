@@ -1,0 +1,17 @@
+#!/bin/sh
+# Optional `crew` alias target. Keep the existing CLI available with arguments.
+set -eu
+_crew_root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+if [ "$#" -gt 0 ]; then
+  exec "$_crew_root/bin/crew" "$@"
+fi
+cd "$_crew_root"
+if [ "${HERDR_ENV:-}" = 1 ]; then
+  exec "$_crew_root/bin/coordinator"
+fi
+command -v herdr >/dev/null 2>&1 || {
+  echo "StudentCrew: herdr is not on PATH. Run ./bin/setup from the checkout." >&2
+  exit 2
+}
+echo "Opening StudentCrew in Herdr. In its shell, run crew to start the coordinator."
+exec herdr --session studentcrew
