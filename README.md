@@ -59,7 +59,7 @@ Then describe the work in plain language, for example:
 
 > Investigate the failing login flow in my app and report what needs fixing.
 
-The coordinator picks a worker, dispatches it and ends its turn; you can keep talking to it meanwhile. When the work is done it summarizes the result and asks before merging. You don't need to run crew commands yourself; the coordinator uses them as described in [AGENTS.md](AGENTS.md). Run StudentCrew from this checkout; a standalone wheel install is not supported.
+The coordinator picks a worker, dispatches it and ends its turn; you can keep talking to it meanwhile. When the work is done it summarizes the result and asks before merging. You don't need to run crew commands yourself; the coordinator uses them as described in [docs/COORDINATOR.md](docs/COORDINATOR.md). Run StudentCrew from this checkout; a standalone wheel install is not supported.
 
 ### Optional: type `crew` from anywhere
 
@@ -93,11 +93,11 @@ An existing session resumes its tabs and running agents; attaching does not rese
 
 ### Where your work is saved
 
-Changing directory selects StudentCrew's launcher and coordinator instructions; it does not put all your projects inside StudentCrew. The shortcut handles that directory change for you.
+The launcher explicitly selects the coordinator role and its instructions. Opening the checkout for development follows only its project rules; it does not start the coordinator workflow. This does not put other projects inside StudentCrew. The shortcut handles that directory change for you.
 
 | Material | Default location |
 | --- | --- |
-| StudentCrew configuration and coordinator instructions | This checkout's `config/` and `AGENTS.md` |
+| StudentCrew configuration and coordinator instructions | This checkout's `config/` and `docs/COORDINATOR.md`; `AGENTS.md` holds repository rules |
 | Task records and watcher state | This checkout's ignored `state/` directory |
 | Worker code and research files | Separate Git worktrees under `~/.studentcrew/worktrees/<project>-<task-id>/` |
 | Worker briefs, reports and evidence | The worker's ignored `.crew/` directory inside its worktree |

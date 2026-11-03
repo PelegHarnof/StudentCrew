@@ -7,6 +7,7 @@ if not "%HERDR_ENV%"=="1" goto :outside
 if not defined HERDR_PANE_ID goto :outside
 pushd "%~dp0.." || exit /b 2
 rem call: codex may be an npm .cmd shim, which would otherwise never return here.
+set "STUDENTCREW_ROLE=coordinator"
 call codex --no-daemon %*
 set "_crew_rc=%ERRORLEVEL%"
 popd

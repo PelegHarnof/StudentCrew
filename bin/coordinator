@@ -10,4 +10,5 @@ if [ "${HERDR_ENV:-}" != 1 ] || [ -z "${HERDR_PANE_ID:-}" ]; then
   exit 2
 fi
 cd "$(dirname "$0")/.."
+export STUDENTCREW_ROLE=coordinator
 exec codex --no-daemon "$@"
