@@ -32,9 +32,9 @@ def test_coordinator_owns_local_server_environment_and_cleanup(tmp_path, monkeyp
             endpoint = urlsplit(args[args.index("--listen") + 1])
             sock = socket.socket()
             sock.bind((endpoint.hostname, endpoint.port))
-            sock.listen()
             (root / "server.json").write_text(json.dumps({"pid": os.getpid(), "args": args,
                 "pane": os.environ.get("HERDR_PANE_ID"), "role": os.environ.get("STUDENTCREW_ROLE")}))
+            sock.listen()
             while True:
                 conn, _ = sock.accept()
                 conn.close()
