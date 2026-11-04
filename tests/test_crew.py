@@ -194,6 +194,7 @@ def test_build_finish_chains_to_agy_review_then_wakes_coordinator_once(env):
     crew.tick("w1:p0", crew.config())
     builder = crew.load("feat")
     assert builder["phase"] == "reviewing" and builder["reviewer"] == "feat-r"
+    assert builder["reported_at"] > 0
     reviewer = crew.load("feat-r")
     assert reviewer["worktree"] == builder["worktree"] and not reviewer["owns_worktree"]
     assert reviewer["name"] == "agy-review-feat"
@@ -206,6 +207,7 @@ def test_build_finish_chains_to_agy_review_then_wakes_coordinator_once(env):
     msgs = coordinator_messages(fake)
     assert len(msgs) == 1 and "Feat: ready for review." in msgs[0] and msgs[0].startswith("[crew]")
     assert crew.load("feat")["phase"] == "reviewed"
+    assert crew.load("feat")["reviewed_at"] == crew.load("feat-r")["reported_at"]
     crew.tick("w1:p0", crew.config())
     assert len(coordinator_messages(fake)) == 1  # no duplicate wakes
 
@@ -302,6 +304,7 @@ def test_report_and_done(env):
     text = crew.report("feat")
     assert "added hello" in text and "hello.py" in text
     message = crew.done("feat")
+    assert crew.load("feat")["closed_at"] > 0
     assert not wt.exists() and "branch crew/feat kept" in message
     assert "crew/feat" in subprocess.run(["git", "-C", str(repo), "branch"], capture_output=True, text=True).stdout
     assert "w1:t1" in fake.state["closed"]
@@ -324,6 +327,62 @@ def test_cli_status_and_doctor_run(env, capsys):
     assert crew.main(["doctor"]) == 0
     assert "agents: kiro, agy, agy-unattended" in capsys.readouterr().out
     assert crew.main(["report", "nope"]) == 2
+
+
+def test_summary_distinguishes_review_results_and_preserves_pending_messages(env, tmp_path, monkeypatch):
+    crew, fake, repo = env
+    now = 2000000000.0
+    monkeypatch.setattr(crew.time, "time", lambda: now)
+
+    def record(tid, phase, text="", **extra):
+        path = tmp_path / f"{tid}.report.md"
+        if text:
+            path.write_text(text)
+        task = {"id": tid, "created": now - 200000, "phase": phase, "kind": "build",
+                "repo": str(repo), "target_branch": "main", "report": str(path), **extra}
+        crew.save(task)
+
+    record("approved", "reviewed", "Summary: Fixed login\n", reviewer="approved-r")
+    record("approved-r", "reported", "Verdict: approve\n", kind="review", parent="approved")
+    record("fix-needed", "reviewed", reviewer="fix-needed-r")
+    record("fix-needed-r", "reported", "Verdict: changes-needed\n", kind="review", parent="fix-needed")
+    record("missing-review", "reviewed", reviewer="missing-r")
+    record("question", "reported", "Status: needs-decision\nSummary: Choose a storage limit\n", kind="scout")
+    record("running", "working")
+    record("closed-now", "closed", closed_at=now - 100)
+    record("closed-old", "closed", closed_at=now - 100000)
+    record("merged-now", "closed", merged={"into": "main", "at": now - 100})
+    crew.notify("Unsent completion", task_id="question")
+    before = {p.name: p.read_bytes() for p in crew.state_dir().rglob("*.json")}
+    calls = list(fake.state["calls"])
+
+    text = crew.summary()
+
+    assert "approved ·" in text and "review approved; not merged" in text and "Fixed login" in text
+    assert "fix-needed ·" in text and "review: changes-needed" in text
+    assert "missing-review ·" in text and "verdict unavailable" in text
+    assert "worker reported needs-decision" in text and "Choose a storage limit" in text
+    assert "running ·" in text  # open work remains visible regardless of age
+    assert "closed-now ·" in text and "merged-now ·" in text and "closed-old ·" not in text
+    assert "- approved-r ·" not in text and "- fix-needed-r ·" not in text
+    assert "1 coordinator update(s) still queued" in text
+    assert before == {p.name: p.read_bytes() for p in crew.state_dir().rglob("*.json")}
+    assert fake.state["calls"] == calls  # no prompts, live queries or other Herdr operations
+
+
+def test_summary_cli_limits_output_and_leaves_bad_records_untouched(env, capsys):
+    crew, fake, repo = env
+    for tid in ("first", "second"):
+        crew.save({"id": tid, "created": 1, "phase": "working", "kind": "scout", "repo": str(repo)})
+    broken = crew.state_dir() / "tasks" / "broken.json"
+    broken.write_text("{unfinished")
+    assert crew.main(["summary", "--hours", "168", "--limit", "1"]) == 0
+    output = capsys.readouterr().out
+    assert "past 168 hours" in output and "In progress (2)" in output and "1 more" in output
+    assert "broken.json" in output and broken.read_text() == "{unfinished"
+    assert fake.state["calls"] == []
+    assert crew.main(["summary", "--hours", "0"]) == 2
+    assert "must be positive" in capsys.readouterr().err
 
 
 def test_worker_name_and_label_canonical_and_shortening():

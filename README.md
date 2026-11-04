@@ -61,6 +61,8 @@ Then describe the work in plain language, for example:
 
 The coordinator picks a worker, dispatches it and ends its turn; you can keep talking to it meanwhile. When the work is done it summarizes the result and asks before merging. You don't need to run crew commands yourself; the coordinator uses them as described in [docs/COORDINATOR.md](docs/COORDINATOR.md). Run StudentCrew from this checkout; a standalone wheel install is not supported.
 
+When you return after being away, ask the coordinator to **"catch me up"**. It can run `./bin/crew summary` to show blocked work, reports ready, reviewed changes awaiting your approval, running tasks, and recent merges or closures. The command reads local records without calling models, sending messages, or consuming queued updates. It includes every open task and defaults to a 24-hour window for recent activity; use `--hours 168` for a week and `--limit 20` for longer lists. A finished review is shown as approved only when its available report explicitly says `Verdict: approve`. This is a shell command, not a registered `/summary` slash command in Codex. Older closed tasks may lack activity timestamps, and reports removed with their worktrees remain unavailable.
+
 ### Optional: type `crew` from anywhere
 
 On macOS, Linux or WSL 2 with Zsh or Bash, install just one alias from your StudentCrew checkout:
