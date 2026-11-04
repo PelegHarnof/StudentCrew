@@ -744,6 +744,7 @@ def done(tid: str, *, force=False, delete_branch=False) -> str:
     for row in [task, *reviewers]:
         close_tab(row.get("tab_id"))
         row["phase"] = "closed"
+        row.setdefault("closed_at", time.time())
         save(row)
     if task["owns_worktree"] and Path(task["worktree"]).is_dir():
         remove_worktree(task, force)
@@ -805,6 +806,100 @@ def status() -> str:
             evt = ev.get("event") or "notice"
             diag = f" [error: {ev['error']}]" if ev.get("error") else ""
             lines.append(f"  {t_str} {tid} ({evt}): {ev.get('text', '')}{diag}".strip())
+    return "\n".join(lines)
+
+
+def _report_fields(task: dict) -> dict[str, str]:
+    """Read a bounded report excerpt; missing reports never imply success."""
+    try:
+        with Path(task["report"]).open(encoding="utf-8", errors="replace") as handle:
+            text = handle.read(32768)
+    except (KeyError, OSError):
+        return {}
+    fields = {}
+    for line in text.splitlines():
+        key, sep, value = line.partition(":")
+        key = key.strip().lower()
+        if sep and key in ("status", "summary", "verdict") and key not in fields:
+            fields[key] = value.strip()[:240]
+    return fields
+
+
+def summary(*, hours: int = 24, limit: int = 10) -> str:
+    """Catch up from recorded state, without prompting agents or consuming notices."""
+    if hours < 1 or limit < 1:
+        raise CrewError("Summary --hours and --limit must be positive integers.")
+    cutoff = time.time() - hours * 3600
+    tasks, bad = _scan_tasks()
+    by_id = {task["id"]: task for task in tasks}
+    events = _state("events.json", [])
+    event_times = {}
+    for event in events:
+        stamp = event.get("time", 0)
+        if isinstance(stamp, (int, float)):
+            tid = event.get("id")
+            event_times[tid] = max(event_times.get(tid, 0), stamp)
+    groups = {name: [] for name in (
+        "Needs attention", "Awaiting your merge approval", "Reports ready",
+        "In progress", "Recently merged", "Recently closed")}
+    for task in tasks:
+        if task.get("parent") or task.get("kind") == "review":
+            continue  # show a review with its builder, not as another task
+        phase = task.get("phase", "unknown")
+        merged = task.get("merged") or {}
+        stamps = [task.get(key, 0) for key in ("created", "reported_at", "reviewed_at", "closed_at")]
+        stamps += [merged.get("at", 0), event_times.get(task["id"], 0)]
+        recent = max(value for value in stamps if isinstance(value, (int, float)))
+        if (merged or phase == "closed") and recent < cutoff:
+            continue
+        fields = _report_fields(task) if phase in ("reported", "reviewed") else {}
+        detail = ""
+        if merged:
+            group, label = "Recently merged", f"merged into {merged.get('into', '?')}"
+        elif phase == "closed":
+            group, label = "Recently closed", "closed; no merge recorded"
+        elif phase in ("blocked", "failed", "no-report"):
+            group, label = "Needs attention", phase
+            detail = str(task.get("error") or "Inspect the worker tab and task report.")[:240]
+        elif fields.get("status", "").lower() in ("failed", "needs-decision"):
+            group, label = "Needs attention", f"worker reported {fields['status']}"
+        elif phase == "reviewed":
+            review = by_id.get(task.get("reviewer"), {})
+            verdict = _report_fields(review).get("verdict", "").lower()
+            if verdict == "approve":
+                group, label = "Awaiting your merge approval", "review approved; not merged"
+            elif verdict in ("changes-needed", "needs-decision"):
+                group, label = "Needs attention", f"review: {verdict}"
+            else:
+                group, label = "Reports ready", "review finished; verdict unavailable"
+        elif phase == "reported":
+            group, label = "Reports ready", "worker report ready"
+        else:
+            group, label = "In progress", phase
+        detail = detail or fields.get("summary", "")
+        project = where(task) if task.get("repo") else "project unknown"
+        line = f"- {task['id']} · {project}: {label}"
+        if detail:
+            line += f"\n  {detail}"
+        if phase != "closed":
+            line += f"\n  Details: crew report {task['id']}"
+        groups[group].append((recent, line))
+    lines = [f"StudentCrew catch-up · recent activity: past {hours} hours",
+             "All open tasks are included. This reads recorded state; it does not check live agents."]
+    for name, rows in groups.items():
+        if rows:
+            lines += ["", f"{name} ({len(rows)}):"]
+            lines += [line for _, line in sorted(rows, reverse=True)[:limit]]
+            if len(rows) > limit:
+                lines.append(f"  {len(rows) - limit} more; increase --limit to show them.")
+    if not any(groups.values()):
+        lines += ["", "No open tasks or recent recorded completions."]
+    pending = len(_state("outbox.json", []))
+    if pending:
+        lines += ["", f"{pending} coordinator update(s) still queued; left untouched."]
+    if bad:
+        lines += ["", "Unreadable task records (left untouched): " + ", ".join(bad)]
+    lines += ["", "Older closed tasks without recent timestamps may be absent; cleaned-up reports may be unavailable."]
     return "\n".join(lines)
 
 
@@ -1170,6 +1265,7 @@ def finished(task: dict, *, now: float | None = None) -> None:
                task_id=task["id"], urgent=True, event="no-report", metadata=task_meta(task), now=now)
         return
     task["phase"] = "reported"
+    task["reported_at"] = time.time() if now is None else now
     if task["kind"] == "build" and task["review"]:
         reviewer = load(task["reviewer"]) if task.get("reviewer") else None
         try:
@@ -1193,6 +1289,7 @@ def finished(task: dict, *, now: float | None = None) -> None:
     if task.get("parent"):
         parent = load(task["parent"])
         parent["phase"] = "reviewed"
+        parent["reviewed_at"] = task["reported_at"]
         save(parent)
         ptitle = task_title(parent)
         notify(f"{ptitle}: ready for review.",
@@ -1352,6 +1449,9 @@ def parser() -> argparse.ArgumentParser:
     m.add_argument("id")
     m.add_argument("text")
     sub.add_parser("status", help="list open tasks (no model calls)")
+    s = sub.add_parser("summary", help="catch up on work, decisions and recent completions (no model calls)")
+    s.add_argument("--hours", type=int, default=24, help="recent activity window; all open tasks still appear")
+    s.add_argument("--limit", type=int, default=10, help="maximum tasks shown per section")
     r = sub.add_parser("report", help="print a task's report, its review, and diff stat")
     r.add_argument("id")
     d = sub.add_parser("done", help="close tabs and remove the worktree; keeps the branch")
@@ -1390,6 +1490,8 @@ def main(argv=None) -> int:
             print(f"sent to {args.id}")
         elif args.command == "status":
             print(status())
+        elif args.command == "summary":
+            print(summary(hours=args.hours, limit=args.limit))
         elif args.command == "report":
             print(report(args.id))
         elif args.command == "done":
