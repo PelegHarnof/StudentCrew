@@ -20,7 +20,7 @@ Never put credentials, tokens or private data in an issue, pull request or repor
 - The `kiro` profile runs with `--trust-all-tools`, so Kiro runs commands and edits files without per-tool confirmation. To restore approvals, override the profile in `config/agents.local.json` (see the README).
 - AGY keeps its tool approvals. StudentCrew registers each exact crew worktree as a trusted AGY folder; this skips only the folder-trust dialog ([details](docs/AGY_TRUST.md)). The `agy-unattended` profile skips tool approvals and should be used only with explicit consent per task.
 - Codex keeps its own sandbox.
-- Notifications are typed into the coordinator's terminal input. Whether an unsent draft there is preserved is not verified, including for the `codex-queue` transport.
+- Notifications default to Codex's message queue through an authenticated loopback connection dedicated to this coordinator. The launcher keeps its random token in a temporary private file and removes it when the coordinator exits. Delivery failures remain queued; there is no fallback to typing into the terminal. An explicit legacy `wake.mode: herdr` setting still types into the input. Draft preservation in the new route awaits live verification.
 - Don't answer an unexpected folder, sign-in or tool prompt automatically.
 
 ## Local data

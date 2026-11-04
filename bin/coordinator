@@ -1,14 +1,15 @@
 #!/bin/sh
 # Start Codex as the StudentCrew coordinator from a Herdr pane.
 #
-# --no-daemon matters: Codex otherwise attaches to its shared background
-# app-server, which runs commands with the environment of whatever terminal
-# first started it (often not Herdr), so HERDR_ENV/HERDR_PANE_ID go missing.
+# A dedicated local server preserves Herdr's environment and lets the watcher
+# queue updates separately from the user's terminal draft.
 set -eu
 if [ "${HERDR_ENV:-}" != 1 ] || [ -z "${HERDR_PANE_ID:-}" ]; then
   echo "Run this from a shell pane inside Herdr." >&2
   exit 2
 fi
-cd "$(dirname "$0")/.."
-export STUDENTCREW_ROLE=coordinator
-exec codex --no-daemon "$@"
+_crew_bin=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+. "$_crew_bin/_python.sh"
+crew_find_python || { crew_python_missing; exit 2; }
+cd "$_crew_bin/.."
+exec "$CREW_PY" "$_crew_bin/coordinator.py" "$@"

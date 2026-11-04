@@ -105,6 +105,12 @@ def env(tmp_path, monkeypatch):
             dest = crew_home / folder / src.name
             dest.parent.mkdir(exist_ok=True)
             shutil.copyfile(src, dest)
+    # Existing workflow fixtures exercise Herdr's fake transport. Production now
+    # defaults to the separate Codex queue, covered by the queue tests below.
+    config_path = crew_home / "config" / "agents.json"
+    fixture_config = json.loads(config_path.read_text())
+    fixture_config["wake"]["mode"] = "herdr"
+    config_path.write_text(json.dumps(fixture_config))
     repo = tmp_path / "app"
     repo.mkdir()
     for cmd in (["init", "-q", "-b", "main"], ["config", "user.email", "t@example.com"], ["config", "user.name", "t"]):
@@ -144,13 +150,87 @@ def test_windows_codex_queue_npm_shim(env, tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tools) + os.pathsep + os.environ["PATH"])
     monkeypatch.setenv("CREW_QUEUE_CAPTURE", str(captured))
     message = 'Ready: "quoted" & literal %PATH%\nsecond line'
+    token = tmp_path / "token"
+    token.write_text("test-token")
+    thread = "00000000-0000-4000-8000-000000000001"
     crew.notify(message)
-    assert crew.deliver("w1:p0", [], {"wake": {"mode": "codex-queue", "codex_thread": "thread", "desktop_notification": False}})
-    assert json.loads(captured.read_text(encoding="utf-8")) == ["queue", "--thread", "thread", "--message", "[crew] " + message]
+    assert crew.deliver("w1:p0", [], {"wake": {"mode": "codex-queue", "codex_thread": thread,
+                        "codex_remote": "ws://127.0.0.1:9876", "codex_token_file": str(token), "desktop_notification": False}})
+    assert json.loads(captured.read_text(encoding="utf-8")) == ["queue", "--remote", "ws://127.0.0.1:9876",
+                        "--remote-auth-token-env", "CREW_CODEX_SERVER_TOKEN", "--thread", thread, "--message", "[crew] " + message]
 
 
 def write_report(task, text="Status: done\nSummary: ok\n"):
     Path(task["report"]).write_text(text)
+
+
+def test_queue_targets_bound_session_without_typing_and_keeps_failed_updates(env, tmp_path, monkeypatch):
+    crew, fake, _ = env
+    from student_crew import coordinator
+    token = tmp_path / "queue token"
+    token.write_text("test-token")
+    capture = tmp_path / "queue capture.json"
+    sender = tmp_path / "queue.py"
+    sender.write_text("import json, os, pathlib, sys\n"
+                      "pathlib.Path(os.environ['CREW_QUEUE_CAPTURE']).write_text(json.dumps({"
+                      "'argv':sys.argv[1:], 'token':os.environ.get('CREW_CODEX_SERVER_TOKEN')}))\n"
+                      "sys.exit(int(os.environ.get('CREW_QUEUE_EXIT','0')))\n")
+    monkeypatch.setattr(crew, "codex_command", lambda: [sys.executable, str(sender)])
+    monkeypatch.setenv("CREW_QUEUE_CAPTURE", str(capture))
+    monkeypatch.setenv("CODEX_THREAD_ID", "unrelated-old-chat")
+    monkeypatch.setenv("CREW_CODEX_REMOTE", "ws://127.0.0.1:9999")
+    monkeypatch.setenv("CREW_CODEX_TOKEN_FILE", str(tmp_path / "expired"))
+    wake = {"mode": "codex-queue", "codex_thread": "00000000-0000-4000-8000-000000000001",
+            "codex_remote": "ws://127.0.0.1:1234", "codex_token_file": str(token), "desktop_notification": False}
+    crew.notify('Report ready: "quoted"\nsecond line')
+    assert crew.deliver("w1:p0", [], {"wake": wake})
+    received = json.loads(capture.read_text())
+    assert received["argv"] == ["queue", "--remote", wake["codex_remote"], "--remote-auth-token-env",
+                                "CREW_CODEX_SERVER_TOKEN", "--thread", wake["codex_thread"],
+                                "--message", '[crew] Report ready: "quoted"\nsecond line']
+    assert received["token"] == "test-token"
+    assert not fake.calls("agent", "prompt")
+    assert not json.loads((crew.state_dir() / "outbox.json").read_text())
+    monkeypatch.setenv("CREW_QUEUE_EXIT", "1")
+    crew.notify("Still pending")
+    before = (crew.state_dir() / "outbox.json").read_bytes()
+    with pytest.raises(crew.CrewError, match="queue failed"):
+        crew.deliver("w1:p0", [], {"wake": wake})
+    assert (crew.state_dir() / "outbox.json").read_bytes() == before
+    assert not fake.calls("agent", "prompt")
+
+
+def test_queue_binding_is_forwarded_and_rebound_before_dispatch(env, tmp_path, monkeypatch):
+    crew, _, repo = env
+    cfg = crew.config()
+    cfg["wake"]["mode"] = "codex-queue"
+    monkeypatch.setattr(crew, "config", lambda: cfg)
+    for key in ("CODEX_THREAD_ID", "CREW_CODEX_REMOTE", "CREW_CODEX_TOKEN_FILE"):
+        monkeypatch.delenv(key, raising=False)
+    with pytest.raises(crew.CrewError, match="Queued updates need"):
+        crew.spawn("unbound", "agy", str(repo), "scout", "Read README")
+    assert not crew.task_file("unbound").exists()
+    token = tmp_path / "token"
+    token.write_text("test-token")
+    thread = "00000000-0000-4000-8000-000000000002"
+    monkeypatch.setenv("CODEX_THREAD_ID", thread)
+    monkeypatch.setenv("CREW_CODEX_REMOTE", "ws://127.0.0.1:1234")
+    monkeypatch.setenv("CREW_CODEX_TOKEN_FILE", str(token))
+    args, _ = crew.watcher_launch("w1:p0")
+    assert f"CREW_WATCH_CODEX_THREAD={thread}" in args
+    assert f"CREW_CODEX_TOKEN_FILE={token}" in args
+    crew.write_json(crew.state_dir() / "watch.json", {"pid": 42, "coordinator": "w1:p9", "wake": {}})
+    monkeypatch.setattr(crew, "watcher_pid", lambda: 42)
+    with pytest.raises(crew.CrewError, match="another Codex session"):
+        crew.spawn("wrong-session", "agy", str(repo), "scout", "Read README")
+    assert not crew.task_file("wrong-session").exists()
+    crew.notify("Keep this update")
+    before = (crew.state_dir() / "outbox.json").read_bytes()
+    crew.rebind()
+    binding = json.loads((crew.state_dir() / "watch.json").read_text())
+    assert binding["coordinator"] == "w1:p0" and binding["wake"]["codex_thread"] == thread
+    assert (crew.state_dir() / "outbox.json").read_bytes() == before
+    assert "test-token" not in (crew.state_dir() / "watch.json").read_text()
 
 
 def test_spawn_creates_branch_worktree_brief_and_starts_agent(env):
