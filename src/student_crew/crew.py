@@ -21,8 +21,11 @@ import sys
 import tempfile
 import time
 import traceback
+from urllib.parse import urlsplit
+from uuid import UUID
 
 from . import __version__
+from .coordinator import codex_command
 
 WINDOWS = os.name == "nt"
 if WINDOWS:
@@ -38,7 +41,8 @@ ACTIVE = ("starting", "working", "blocked", "no-report")
 WAKE_MODES = ("herdr", "codex-queue")
 # Environment that the watcher tab must share with the coordinator (Herdr panes
 # inherit the Herdr server's environment, not the caller's).
-FORWARDED_ENV = ("CREW_HOME", "CREW_WORKTREES", "CREW_HERDR", "AGY_SETTINGS_PATH")
+FORWARDED_ENV = ("CREW_HOME", "CREW_WORKTREES", "CREW_HERDR", "AGY_SETTINGS_PATH", "CODEX_HOME",
+                 "CREW_CODEX_REMOTE", "CREW_CODEX_TOKEN_FILE")
 
 
 class CrewError(Exception):
@@ -602,6 +606,14 @@ def worker_name_and_label(tid: str, agent: str, kind: str, parent: dict | None =
 def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None, parent=None, autowatch=True):
     require_herdr()
     cfg = config()
+    if autowatch and cfg.get("wake", {}).get("mode", "codex-queue") == "codex-queue":
+        wake = coordinator_wake(cfg)  # reject an unbound coordinator before creating work
+        if watcher_pid():
+            watched = _state("watch.json", {})
+            if "wake" not in watched:
+                raise CrewError("The running watcher predates queued delivery. Stop its crew:watch tab, then run `crew rebind`.")
+            if any(watched["wake"].get(key) != wake.get(key) for key in ("codex_thread", "codex_remote")):
+                raise CrewError("The watcher targets another Codex session. If this is the new coordinator, run `crew rebind` first.")
     if not ID_RE.fullmatch(tid):
         raise CrewError("Task id: lowercase letters, digits, dashes; max 24 chars (e.g. login-fix).")
     if agent not in cfg["agents"]:
@@ -1001,14 +1013,21 @@ def watcher_lines(agents: list[dict]) -> list[str]:
         if pending:
             line += f"; {pending} undelivered message(s) in state/outbox.json (`crew rebind` starts a watcher for this pane)"
         return [line]
-    target = _state("watch.json", {}).get("coordinator")
+    info = _state("watch.json", {})
+    target = info.get("coordinator")
     notes = []
     if agents and not any(target in (a.get("pane_id"), a.get("name")) for a in agents):
         notes.append("that pane has no agent now (stale?)")
     here = os.environ.get("HERDR_PANE_ID")
     if in_herdr() and here != target:
         notes.append(f"this pane is {here}")
+    bound = info.get("wake", {})
+    current_thread = os.environ.get("CODEX_THREAD_ID")
+    if in_herdr() and bound.get("codex_thread") and current_thread and bound["codex_thread"] != current_thread:
+        notes.append("watcher targets another Codex session")
     lines = [f"watcher: running (pid {pid}) -> coordinator {target}" + (f" [{'; '.join(notes)}]" if notes else "")]
+    if bound.get("mode") == "codex-queue":
+        lines.append(f"delivery: codex-queue -> session {bound.get('codex_thread', '?')} at {bound.get('codex_remote', '?')}")
     if pending:
         lines.append(f"outbox: {pending} undelivered message(s)")
     health = _state("watch-health.json", {})
@@ -1026,6 +1045,7 @@ def rebind(pane: str | None = None) -> str:
     pane = pane or os.environ["HERDR_PANE_ID"]
     if not PANE_RE.fullmatch(pane):
         raise CrewError(f"Unexpected pane id {pane!r}.")
+    wake = coordinator_wake(config())
     pending = len(_state("outbox.json", []))
     pid = watcher_pid()
     if not pid:
@@ -1034,10 +1054,36 @@ def rebind(pane: str | None = None) -> str:
         ensure_watcher(pane)
         return f"no watcher was running; started one for {pane}. {pending} queued message(s) will go there."
     info = _state("watch.json", {})
+    if wake["mode"] == "codex-queue" and "wake" not in info:
+        raise CrewError("The running watcher predates queued delivery. Stop its crew:watch tab, then run `crew rebind`.")
     old = info.get("coordinator")
-    info.update(coordinator=pane, rebound_at=time.time())
+    info.update(coordinator=pane, wake=wake, rebound_at=time.time())
     write_json(state_dir() / "watch.json", info)
     return f"watcher (pid {pid}) now wakes {pane} instead of {old}; {pending} queued message(s) kept for it."
+
+
+def coordinator_wake(cfg: dict, *, thread: str | None = None, inherit: bool = True) -> dict:
+    """Bind delivery to this coordinator's session and private local server."""
+    wake = dict(cfg.get("wake", {}))
+    wake.setdefault("mode", "codex-queue")
+    if wake["mode"] != "codex-queue":
+        return wake
+    if inherit:
+        wake["codex_thread"] = thread or os.environ.get("CODEX_THREAD_ID") or wake.get("codex_thread")
+        wake["codex_remote"] = os.environ.get("CREW_CODEX_REMOTE") or wake.get("codex_remote")
+        wake["codex_token_file"] = os.environ.get("CREW_CODEX_TOKEN_FILE") or wake.get("codex_token_file")
+    try:
+        UUID(wake["codex_thread"])
+        remote = urlsplit(wake["codex_remote"])
+        valid = (remote.scheme == "ws" and remote.hostname == "127.0.0.1" and remote.port
+                 and not remote.username and not remote.password and not remote.query and not remote.fragment
+                 and remote.path in ("", "/") and Path(wake["codex_token_file"]).is_file())
+    except (TypeError, ValueError, AttributeError):
+        valid = False
+    if not valid:
+        raise CrewError("Queued updates need this coordinator's session and local server. Start it with `crew` inside Herdr; "
+                        "an expired connection needs a fresh launch and `crew rebind`. No terminal input was sent.")
+    return wake
 
 
 def watcher_launch(coordinator: str) -> tuple[list[str], str]:
@@ -1054,6 +1100,10 @@ def watcher_launch(coordinator: str) -> tuple[list[str], str]:
         raise CrewError(f"Unexpected coordinator pane id {coordinator!r}.")
     env = {"CREW_WATCH_PYTHON": sys.executable, "CREW_WATCH_COORDINATOR": coordinator}
     env.update({key: os.environ[key] for key in FORWARDED_ENV if os.environ.get(key)})
+    wake = coordinator_wake(config())
+    if wake["mode"] == "codex-queue":
+        env.update(CREW_WATCH_CODEX_THREAD=wake["codex_thread"],
+                   CREW_CODEX_REMOTE=wake["codex_remote"], CREW_CODEX_TOKEN_FILE=wake["codex_token_file"])
     args = ["--cwd", str(ROOT / "bin") if WINDOWS else str(home()), "--label", "crew:watch", "--no-focus"]
     for key, value in env.items():
         args += ["--env", f"{key}={value}"]
@@ -1064,7 +1114,11 @@ def watcher_launch(coordinator: str) -> tuple[list[str], str]:
 def ensure_watcher(pane: str | None = None) -> None:
     """Start the watcher in its own Herdr tab, targeting the calling (coordinator) pane.
     A running watcher is never retargeted implicitly; that takes `crew rebind`."""
-    if watcher_pid() or os.environ.get("CREW_NO_AUTOWATCH") == "1":
+    if watcher_pid():
+        if config().get("wake", {}).get("mode", "codex-queue") == "codex-queue" and "wake" not in _state("watch.json", {}):
+            raise CrewError("The running watcher predates queued delivery. Stop its crew:watch tab, then run `crew rebind`.")
+        return
+    if os.environ.get("CREW_NO_AUTOWATCH") == "1":
         return
     args, command = watcher_launch(pane or os.environ["HERDR_PANE_ID"])
     tab = herdr("tab", "create", *args)
@@ -1199,7 +1253,7 @@ def deliver(coordinator: str, agents: list[dict], cfg: dict, *, now: float | Non
         else:
             return False  # hold completions for grouping
 
-    mode = wake.get("mode", "herdr")
+    mode = wake.get("mode", "codex-queue")
     kept = f"{len(pending)} message(s) kept in state/outbox.json"
     if mode not in WAKE_MODES:
         raise CrewError(f"wake.mode {mode!r} must be one of {', '.join(WAKE_MODES)}; fix config/agents*.json. {kept}.")
@@ -1207,25 +1261,20 @@ def deliver(coordinator: str, agents: list[dict], cfg: dict, *, now: float | Non
     message = "\n".join(f"[crew] {item.get('text', str(item))}" for item in normalized)
 
     if mode == "codex-queue":
-        if not wake.get("codex_thread"):
-            raise CrewError(f"wake.mode is codex-queue but wake.codex_thread is not set. {kept}.")
+        # No environment fallback here: a rebound watcher's saved binding wins
+        # over its old startup environment. A failed queue never types a prompt.
+        bound = coordinator_wake({"wake": wake}, inherit=False)
         try:
-            # Resolve PATHEXT on Windows as well (npm installs expose codex.cmd).
-            codex = shutil.which("codex") or "codex"
-            command = [codex]
-            if Path(codex).suffix.lower() in (".cmd", ".bat"):
-                # Avoid cmd.exe interpreting report text as batch syntax. Standard
-                # npm installs have this JS entrypoint beside their command shim.
-                entry = Path(codex).parent / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
-                local_node = Path(codex).with_name("node.exe")
-                node = str(local_node) if local_node.is_file() else shutil.which("node")
-                if not node or not entry.is_file():
-                    raise CrewError(f"codex queue: unsupported batch wrapper; use native Codex, a standard npm install with Node, or wake.mode herdr. {kept}.")
-                command = [node, str(entry)]
-            proc = subprocess.run([*command, "queue", "--thread", wake["codex_thread"], "--message", message],
-                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
-        except FileNotFoundError as error:
-            raise CrewError(f"codex queue: codex is not on PATH. {kept}.") from error
+            token = Path(bound["codex_token_file"]).read_text(encoding="utf-8").strip()
+            if not token:
+                raise OSError("coordinator token is empty")
+            env = dict(os.environ, CREW_CODEX_SERVER_TOKEN=token)
+            proc = subprocess.run([*codex_command(), "queue", "--remote", bound["codex_remote"],
+                                   "--remote-auth-token-env", "CREW_CODEX_SERVER_TOKEN",
+                                   "--thread", bound["codex_thread"], "--message", message],
+                                  env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        except OSError as error:
+            raise CrewError(f"codex queue could not connect: {error}. {kept}.") from error
         except subprocess.TimeoutExpired as error:
             raise CrewError(f"codex queue timed out after 60s. {kept}.") from error
         if proc.returncode:
@@ -1395,12 +1444,15 @@ def watch(coordinator: str, *, once=False) -> None:
     other = watcher_pid()
     if other and other != os.getpid():
         raise CrewError(f"A watcher is already running (pid {other}).")
-    write_json(state_dir() / "watch.json", {"pid": os.getpid(), "coordinator": coordinator, "started": time.time()})
     cfg = config()
+    wake = coordinator_wake(cfg, thread=os.environ.get("CREW_WATCH_CODEX_THREAD"))
+    write_json(state_dir() / "watch.json", {"pid": os.getpid(), "coordinator": coordinator,
+                                          "wake": wake, "started": time.time()})
     print(f"watching for coordinator {coordinator} every {cfg.get('poll_seconds', 5)}s (Ctrl-C to stop)", flush=True)
     try:
         while True:
             target = _state("watch.json", {})
+            cfg["wake"] = target.get("wake", wake)
             if target.get("pid") == os.getpid() and target.get("coordinator") not in (None, coordinator):
                 coordinator = target["coordinator"]  # `crew rebind` moved us
                 print(f"{time.strftime('%H:%M:%S')} rebound to coordinator {coordinator}", flush=True)

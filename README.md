@@ -33,6 +33,7 @@ flowchart LR
 - Every build is reviewed automatically by a fresh AGY session before the coordinator sees it.
 - Changes stay on a local `crew/<task-id>` branch until you approve the merge. Workers never push or open PRs.
 - A local Python watcher notifies the coordinator when a worker finishes or needs attention.
+- Worker updates use Codex's message queue through the coordinator's own authenticated local connection, separately from your input. Delivery failures stay queued for retry. The launcher starts and stops this connection for you; see [notification setup and live checks](docs/NOTIFICATIONS.md).
 - Routing is plain-language rules in [config/routes.md](config/routes.md); models and launch arguments are in [config/agents.json](config/agents.json). Personal overrides go in the ignored `config/agents.local.json`.
 - Task state lives in the ignored `state/` and `.crew/` directories; worktrees default to `~/.studentcrew/worktrees`.
 
@@ -143,7 +144,7 @@ Merges and destructive actions always wait for your approval. The coordinator pu
 
 ## Known limits
 
-- Notifications are typed into the coordinator's input. Whether an unsent draft there is preserved is not yet verified, including for the `codex-queue` wake mode.
+- Automatic updates now use a separate Codex queue. Preserving an unfinished draft and waking an unattended coordinator still need a real Herdr terminal check; passing fixture tests does not establish that result. The older explicitly configured `herdr` wake mode still types into the input.
 - StudentCrew cannot yet detect kiro-cli's trust-all confirmation screen; Herdr reports the agent as ready while it waits there.
 - `bin/setup --install` has been exercised only with fake tools and installers, not on clean machines.
 

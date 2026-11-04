@@ -4,6 +4,12 @@ What has been verified, where, and how. "Live" means real Herdr and real signed-
 
 Live-workflow baseline: commit `687ecc3` (version 0.2.0). For the October 22 shortcut and portability audit, see [PORTABILITY.md](PORTABILITY.md).
 
+## Queued notifications — November 4, 2026
+
+The new launcher gives the coordinator a dedicated authenticated local Codex server, and notifications default to its separate message queue. Local fixture checks passed: **37 passed, 3 skipped**. Fake Codex processes verified Herdr environment transfer, connection-token handling, exit cleanup, exact queue targeting, failure retention, and rebinding without consuming pending notices. The installed Codex CLI passed the new help/capability probes. No real Codex server, worker, provider quota read, or notification live test ran for these checks.
+
+Automatic unattended wake-up and preservation of an unfinished terminal draft are still **unverified live**. Run the [notification check](NOTIFICATIONS.md) after launching the coordinator in Herdr and explicitly requesting testing. The earlier live workflow evidence below predates this transport change.
+
 ## Platform matrix
 
 | Environment | Fixture tests (CI) | Check-only setup (CI) | Live agent workflow | `setup --install` on a clean machine |
@@ -29,7 +35,7 @@ CI runs on every push to `main`, `slim` and `crew/**` branches and on pull reque
 
 ## Not yet verified
 
-- **Draft safety:** whether a notification preserves text typed but not sent in the coordinator's input, including with the `codex-queue` wake mode. One attempt was inconclusive.
+- **Draft safety:** the new default queue route awaits its live check. An earlier attempt with the prior notification setup was inconclusive.
 - **Worker start failure:** an early worker failed to start with "pane not an available shell". Later workers started normally; the cause was not identified.
 - **Trust-all confirmation:** StudentCrew does not detect kiro-cli's confirmation screen.
 - **Live-check script:** the current `bin/live-check` (unique agent names, scratch repositories under `state/`, blocked tabs kept open) passed syntax and fixture checks but has not been rerun end to end.

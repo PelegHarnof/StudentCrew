@@ -22,7 +22,7 @@
   "poll_seconds": 5,
   "stale_minutes": 90,
   "wake": {
-    "mode": "herdr",
+    "mode": "codex-queue",
     "codex_thread": null,
     "desktop_notification": true
   }

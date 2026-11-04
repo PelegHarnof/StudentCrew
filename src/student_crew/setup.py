@@ -309,10 +309,16 @@ def capability_problems(key: str, exe: str, cfg: dict, notes: list[str]) -> list
         help_text("pane", "run")
     elif key == "codex":
         text = help_text()
-        if text and not has_flag(text, "--no-daemon"):
-            missing.append("`codex --help` does not list --no-daemon (used by bin/coordinator)")
-        if cfg.get("wake", {}).get("mode") == "codex-queue":
-            help_text("queue")
+        missing += [f"`codex --help` lacks {flag}" for flag in ("--remote", "--remote-auth-token-env")
+                    if text and not has_flag(text, flag)]
+        text = help_text("app-server")
+        missing += [f"`codex app-server --help` lacks {flag}" for flag in ("--listen", "--ws-auth", "--ws-token-file")
+                    if text and not has_flag(text, flag)]
+        if cfg.get("wake", {}).get("mode", "codex-queue") == "codex-queue":
+            text = help_text("queue")
+            missing += [f"`codex queue --help` lacks {flag}" for flag in
+                        ("--thread", "--message", "--remote", "--remote-auth-token-env")
+                        if text and not has_flag(text, flag)]
     elif key in ("kiro", "agy"):
         cache: dict[tuple, str] = {}
         for name, required, sub, flags in profile_flags(cfg, key):

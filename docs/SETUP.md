@@ -26,7 +26,7 @@ The entry points work before Python is installed. They choose a Python 3.11 or n
 | Python ≥ 3.11 | see above | version |
 | Git | `git` | `rev-parse --path-format=absolute` ([Git 2.31](https://github.com/git/git/blob/master/Documentation/RelNotes/2.31.0.adoc); `--end-of-options` came in [2.30](https://github.com/git/git/blob/master/Documentation/RelNotes/2.30.0.adoc)) |
 | Herdr | `herdr` | `agent start --kind` lists the configured agent kinds; `tab create` has `--cwd --label --no-focus --env` |
-| Codex CLI | `codex` | `--no-daemon` (used by `bin/coordinator`); `codex queue` only when `wake.mode` is `codex-queue` |
+| Codex CLI | `codex` | `--remote`, `--remote-auth-token-env`; `app-server --listen --ws-auth --ws-token-file`; `queue --thread --message --remote --remote-auth-token-env` for queued updates |
 | Kiro CLI | `kiro-cli` | the flags in your `kiro` profile, from `kiro-cli chat --help` |
 | Antigravity CLI | `agy` | the flags in your `agy` profile; `agy-unattended`'s extra flag is optional |
 
