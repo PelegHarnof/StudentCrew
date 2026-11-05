@@ -61,6 +61,24 @@ Herdr coordinator restart test.
 Private live records are retained under ignored `state/runtime-validation/`.
 Fixtures run without accounts or model requests; live checks are separate.
 
+## Release preparation — November 4, 2026
+
+The documentation and archive checks add four fault-injection tests, bringing
+the local suite to **76 passed, 3 skipped**. The repository check validates
+tracked Markdown links/anchors, version agreement, default queued delivery,
+worker-profile structure and required license files. Archive checks require the
+runtime source inputs, reject untracked/private content and verify retained
+license bytes in both source and wheel candidates.
+
+A checksum-verified Gitleaks 8.30.1 scan found no leaks in the then-current 30
+reachable commits or the tracked working-tree export. Both adapted MIT notices
+matched their pinned upstream revisions byte-for-byte. This is a bounded scan
+result, not a guarantee about all personal information in history. The existing
+local planning note was kept unchanged and excluded from tracking and archives.
+
+Repository-quality CI repeats these checks on candidate changes. Source/wheel
+building validates packaging; it does not replace a clean-machine setup run.
+
 ## Platform matrix
 
 | Environment | Fixture tests (CI) | Check-only setup (CI) | Live agent workflow | `setup --install` on a clean machine |
@@ -70,7 +88,13 @@ Fixtures run without accounts or model requests; live checks are separate.
 | Windows via WSL 2 | Not in CI | Not in CI | Not run | Not run |
 | Native Windows (experimental) | Passed | Runs | Not run | Not run |
 
-CI runs on every push to `main`, `slim` and `crew/**` branches and on pull requests: the automated suite on Ubuntu, macOS and Windows with Python 3.11 and 3.13, shell and PowerShell syntax checks, a read-only process-liveness probe, `crew --version` and a check-only setup run. [Run 39680774159](https://github.com/PelegHarnof/StudentCrew/actions/runs/39680774159) passed all six jobs on the older baseline `687ecc3`. Fixture CI does not show that a real installation or a live agent works on those systems.
+CI runs on every push to `main`, `slim` and `crew/**` branches and on pull requests:
+the suite on Ubuntu, macOS and Windows with Python 3.11 and 3.13, syntax and
+launcher checks, plus a repository-quality job for documentation, artifacts and
+history scanning. The six-job runtime matrix passed on `5a39119` in
+[run 41958521357](https://github.com/PelegHarnof/StudentCrew/actions/runs/41958521357).
+Fixture CI does not show that a real installation or a live agent works on
+those systems.
 
 ## Live checks (macOS)
 

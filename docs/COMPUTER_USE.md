@@ -2,10 +2,16 @@
 
 The experimental bridge connects AGY to the already-installed OpenAI macOS
 Computer Use controller. It uses the signed launcher technique from
-[Songkeys' MIT bridge](../third_party/README.md), but adds per-task app selection,
+[Songkeys' MIT bridge](https://github.com/songkeys/claude-codex-computer-use), but adds per-task app selection,
 fresh-state checks and finite budgets. It does not start Codex chat/exec or a
 Codex model. AGY handles reasoning on its own allowance. A Codex coordinator still
 uses its allowance to dispatch and discuss results.
+
+The upstream technique and retained MIT notice are documented in
+[source acknowledgements](../third_party/README.md). The installed OpenAI
+applications are separate proprietary prerequisites and are not redistributed.
+This bridge is experimental third-party interoperability, not an official
+OpenAI integration or a promise of availability on every account or desktop app.
 
 ## Use
 
@@ -42,8 +48,8 @@ and requests to change privacy settings are declined. OS permissions and the
 native controller's forbidden-app restrictions still apply.
 
 An idle controller is released after 60 seconds. The next action requires fresh
-state. Defaults are 1000 app calls and 8 hours per bridge process; direct `computer
-serve` supports `--max-calls` and `--max-seconds`. Explicit native stop requests
+state. Defaults are 1000 app calls and 8 hours per bridge process. Direct
+`computer serve` supports `--max-calls` and `--max-seconds`. Explicit native stop requests
 end that bridge session. A disconnected or timed-out action is never retried
 automatically, since it may already have happened.
 

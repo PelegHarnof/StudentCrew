@@ -1,12 +1,23 @@
 # Student access (optional)
 
-StudentCrew's code is free under the MIT license. The agents it coordinates are separate products: you need your own accounts, and access and usage limits depend on your plan. Some vendors run student programs. Eligibility is limited (by school, country or enrollment), offers are time-limited and terms change, so check the official pages. StudentCrew does not provide or guarantee any of them.
+StudentCrew's code is MIT-licensed. Provider accounts and model access are
+separate. Student programs can help eligible users make use of the workflow,
+but participation is not required and StudentCrew supplies no subscriptions.
 
-| Vendor | Program (as checked on October 21, 2026) | Official pages |
+Official program pages checked November 4, 2026:
+
+| Provider | Published program and scope | Official sources |
 | --- | --- | --- |
-| OpenAI | A ChatGPT Plus promotion for eligible students; Plus includes Codex under plan usage limits | [ChatGPT for students](https://chatgpt.com/students/2026/) · [Codex pricing](https://learn.chatgpt.com/docs/pricing) |
-| OpenAI | A separate $100 in ChatGPT credits for Codex use, for verified university students in the U.S. or Canada; expires 12 months after the grant. These are not OpenAI API credits | [Codex for Students](https://developers.openai.com/community/students) |
-| Google | Student offers for Google AI plans. Your Google AI plan affects Antigravity (AGY) quotas and model access | [Google student offers](https://gemini.google/students/) · [Antigravity plans](https://www.antigravity.google/docs/plans) · [models](https://www.antigravity.google/docs/models/) |
-| AWS (Kiro) | 1,000 Kiro credits a month for 12 months, without rollover, for students at participating universities | [Kiro for Students](https://kiro.dev/students/) · [terms](https://kiro.dev/students/terms/) |
+| OpenAI | Verified university students enrolled and residing in the U.S. or Canada can claim $100 in ChatGPT credits for Codex, one offer per student. Credits expire 12 months after grant and are not OpenAI API credits. | [Codex for Students](https://developers.openai.com/community/students) · [Codex plans and usage](https://learn.chatgpt.com/docs/pricing) |
+| Google | The student page describes a year-long Gemini student plan. Confirm AGY access, quotas and models against the account's Antigravity plan before choosing worker profiles. | [Gemini for Students](https://gemini.google/students/) · [Antigravity plans](https://antigravity.google/docs/plans) · [models](https://antigravity.google/docs/models/) |
+| AWS/Kiro | Eligible students aged 18+ at participating universities can receive 1,000 Kiro credits monthly for 12 months. Unused credits do not roll over. | [Kiro for Students](https://kiro.dev/students/) · [eligibility and terms](https://kiro.dev/students/terms/) |
 
-Each program has its own eligibility; claiming one does not include another. For which AGY models your account can use, follow Antigravity's plan and model pages rather than an offer's headline.
+Programs can change or end and have their own eligibility, verification and
+regional limits. Use the official claim/terms pages for the current offer.
+Claiming one program does not grant another provider's access. Check model
+availability in each signed-in CLI; configured model names are editable presets.
+
+The built-in [quota readers](QUOTAS.md) report what Kiro/AGY expose after login.
+Unknown values remain unknown, and a check is not a guarantee that parallel work
+cannot spend the remaining allowance. StudentCrew does not purchase capacity or
+silently switch providers for you.
