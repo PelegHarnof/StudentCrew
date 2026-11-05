@@ -1,6 +1,6 @@
 # Automatic updates without terminal input
 
-The default `codex-queue` wake mode sends worker notices directly to the coordinator's Codex session. It does not submit keystrokes to the input where you compose a message. Updates should wake an unattended coordinator without a manual inbox check. That behavior and preservation of a real unfinished draft remain live-test criteria, not completed validation claims.
+The default `codex-queue` wake mode sends worker notices directly to the coordinator's Codex session. It does not submit keystrokes to the input where you compose a message. Automatic unattended wake-up and user-confirmed preservation of an unfinished draft passed in a real Herdr terminal on November 4. Isolated authenticated server restart and queue recovery also passed; that is a separate check from restarting the full interactive Herdr coordinator.
 
 ## Launch and delivery
 
@@ -12,6 +12,14 @@ When this coordinator dispatches its first worker, its session ID and local conn
 
 The explicit legacy `wake.mode: herdr` override remains available for compatibility, but it submits terminal input and can interfere with an unfinished draft. It is not the new default.
 
+Herdr can briefly mark AGY idle while background work continues. The watcher
+uses the fresh final report as the completion contract. Missing reports receive
+a configurable `report_grace_seconds` interval (default 120 seconds) before one
+attention notice is sent. A late report still completes the task without a new
+working-state transition. Follow-ups cannot reuse an unchanged earlier report.
+New shell panes get a bounded startup retry only when Herdr explicitly reports
+that the pane is not yet an available shell and no existing agent occupies it.
+
 Codex must expose the flags checked by `bin/setup`: remote UI connections, authenticated app-server listeners, and remote queue delivery. Launcher arguments such as `resume <session-id>` are still forwarded. Connection overrides (`--remote` and `--no-daemon`) conflict with this managed connection and are rejected.
 
 ## Live check when requested
@@ -22,6 +30,6 @@ After launching inside Herdr, tell the coordinator **"start testing queued notif
 2. Dispatch a small AGY scout with a written report and a short delay. End the coordinator turn while the worker runs.
 3. Leave the terminal untouched. Verify completion automatically wakes the coordinator and it reads the report without a manual key press.
 4. Run another delayed completion while the user types an unfinished, recognizable draft. The draft must not be submitted, combined with the worker notice, or lost. Only the user's own Send/Enter should submit it.
-5. Repeat with two completions close together and inspect the queued updates after a coordinator restart. Check for missing or duplicated notices and correct delivery to the resumed coordinator.
+5. Repeat with two completions close together and inspect queued updates after a coordinator restart. Check for missing or duplicated notices and correct delivery to the resumed coordinator. Automated fixtures cover delayed reports and close completions across a fresh watcher process; the isolated native-server check covers connection failure, retained notices, resume and delivery on a new authenticated binding.
 
 If a check fails, retain the diagnostic and queued notices. Do not restore unsafe terminal injection as an automatic fallback. The live test should use only its disposable task and should not change the user's projects.

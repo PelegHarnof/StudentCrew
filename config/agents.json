@@ -8,12 +8,14 @@
     "agy": {
       "kind": "agy",
       "args": ["--model", "gemini-3.8-flash-high", "--effort", "high"],
-      "start_timeout_ms": 60000
+      "start_timeout_ms": 60000,
+      "quota_group": "Gemini Models"
     },
     "agy-unattended": {
       "kind": "agy",
       "args": ["--model", "gemini-3.8-flash-high", "--effort", "high", "--dangerously-skip-permissions"],
-      "start_timeout_ms": 60000
+      "start_timeout_ms": 60000,
+      "quota_group": "Gemini Models"
     }
   },
   "reviewer": "agy",
@@ -25,5 +27,14 @@
     "mode": "codex-queue",
     "codex_thread": null,
     "desktop_notification": true
+  },
+  "report_grace_seconds": 120,
+  "quota": {
+    "check_before_spawn": true,
+    "cache_seconds": 60
+  },
+  "archive": {
+    "max_bytes": 134217728,
+    "max_file_bytes": 262144
   }
 }

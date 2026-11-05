@@ -16,6 +16,25 @@ Default: `--agent agy --kind build` for small work, `--agent kiro --kind build` 
 
 Every `build` is reviewed automatically by AGY in a fresh session (pass `--no-review` only for trivial changes).
 
+Dispatch checks built-in Kiro/AGY allowances before creating a worktree. Use
+`crew quota` for current balances; CodexBar is not required. A known exhausted
+allowance blocks that profile. Unknown usage is not zero. Choose a fallback
+explicitly and explain any switch; custom AGY models need an exact quota_group.
+
+For native Mac app QA, add `--computer-app <bundle-id>` to an AGY `test` dispatch
+(repeat for each app). Specify the build, initial state, exact flows, expected
+results and evidence location in the task. Simulator uses
+`com.apple.iphonesimulator` when installed; Xcode 27 Device Hub uses
+`com.apple.dt.Devices` for both simulator and paired physical-phone interaction.
+Run `crew computer doctor` once if capability
+is uncertain. The app controller starts no Codex model; AGY supplies reasoning.
+See docs/COMPUTER_USE.md. Keep unattended tests scoped to the owner's request.
+
+When the owner returns, `crew summary` provides a local catch-up without model
+calls or consuming notifications. Before cleanup, `crew done` saves small
+briefs/reports within a fixed archive budget; move extra evidence to lasting
+storage first. See docs/PRESERVATION.md.
+
 Fallbacks:
 - Kiro is out of usage or keeps failing → AGY.
 - AGY fails the same task twice → Kiro, or do it yourself if it's small.

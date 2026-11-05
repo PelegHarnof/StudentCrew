@@ -34,6 +34,11 @@ FAKE_HERDR = textwrap.dedent(r'''
         out({"type": "tab_created", "tab": {"tab_id": f"w1:t{n}"}, "root_pane": {"pane_id": f"w1:p{n}"}})
     if cmd == ["agent", "start"]:
         name, pane = args[2], args[args.index("--pane") + 1]
+        if s.get("shell_not_ready", 0):
+            s["shell_not_ready"] -= 1
+            if s.get("ambiguous_start"):
+                s["agents"][name] = {"name": name, "pane_id": pane, "agent_status": "working"}
+            fail("invalid_params", "pane is not an available shell")
         if s.get("start_blocked"):
             s["agents"][name] = {"name": name, "pane_id": pane, "agent_status": "blocked", "completion_seq": 0}
             fail("agent_not_ready", "agent is blocked")
@@ -110,6 +115,7 @@ def env(tmp_path, monkeypatch):
     config_path = crew_home / "config" / "agents.json"
     fixture_config = json.loads(config_path.read_text())
     fixture_config["wake"]["mode"] = "herdr"
+    fixture_config["quota"] = {"check_before_spawn": False}
     config_path.write_text(json.dumps(fixture_config))
     repo = tmp_path / "app"
     repo.mkdir()
@@ -322,9 +328,14 @@ def test_stop_without_report_and_blocked_are_reported_once(env):
     msgs = coordinator_messages(fake)
     assert len(msgs) == 1 and "waiting on an approval" in msgs[0] and "agy-build-q" in msgs[0]
     fake.finish("agy-build-q"); crew.tick("w1:p0", crew.config())
+    assert crew.load("q")["phase"] == "waiting-report"
+    assert len(coordinator_messages(fake)) == 1
+    crew.tick("w1:p0", crew.config(), now=crew.load("q")["report_wait_started"] + 121)
     msgs = coordinator_messages(fake)
-    assert len(msgs) == 2 and "without writing its report" in msgs[1] and "agy-build-q" in msgs[1]
+    assert len(msgs) == 2 and "no final report" in msgs[1] and "agy-build-q" in msgs[1]
     assert crew.load("q")["phase"] == "no-report"
+    crew.tick("w1:p0", crew.config(), now=crew.load("q")["report_wait_started"] + 200)
+    assert len(coordinator_messages(fake)) == 2
 
 
 def test_wake_waits_while_coordinator_is_busy(env):
@@ -361,7 +372,8 @@ def test_idle_right_after_prompt_is_not_mistaken_for_finished(env):
     crew.tick("w1:p0", crew.config())
     fake.finish("agy-build-slow")
     crew.tick("w1:p0", crew.config())
-    assert "without writing its report" in coordinator_messages(fake)[0]
+    assert crew.load("slow")["phase"] == "waiting-report"
+    assert coordinator_messages(fake) == []
 
 
 def test_prompt_that_never_starts_is_reported(env):
@@ -371,6 +383,125 @@ def test_prompt_that_never_starts_is_reported(env):
     task = crew.load("stuck"); task["prompted_at"] -= 600; crew.save(task)
     crew.tick("w1:p0", crew.config())
     assert crew.load("stuck")["phase"] == "no-report"
+
+
+def test_delayed_report_and_close_completions_survive_watcher_restart(env):
+    crew, fake, repo = env
+    a = crew.spawn("delay-a", "agy", str(repo), "scout", "Look")
+    b = crew.spawn("delay-b", "agy", str(repo), "scout", "Look")
+    for task in (a, b):
+        fake.finish(task["name"])
+    crew.tick("w1:p0", crew.config())
+    assert coordinator_messages(fake) == []
+    assert all(crew.load(t["id"])["phase"] == "waiting-report" for t in (a, b))
+    # A fresh process uses only persisted state, not in-memory bookkeeping.
+    for task in (a, b):
+        write_report(task)
+    result = subprocess.run([sys.executable, str(ROOT / "bin/crew.py"), "watch", "--once", "--coordinator", "w1:p0"],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    crew.tick("w1:p0", crew.config())
+    messages = "\n".join(coordinator_messages(fake))
+    assert messages.count("Delay a: report ready.") == messages.count("Delay b: report ready.") == 1
+    assert "no final report" not in messages
+
+
+def test_late_report_recovers_without_another_working_transition(env):
+    crew, fake, repo = env
+    task = crew.spawn("late", "agy", str(repo), "scout", "Look")
+    fake.finish(task["name"])
+    crew.tick("w1:p0", crew.config())
+    crew.tick("w1:p0", crew.config(), now=crew.load("late")["report_wait_started"] + 121)
+    assert crew.load("late")["phase"] == "no-report"
+    write_report(task)
+    crew.tick("w1:p0", crew.config())
+    assert crew.load("late")["phase"] == "reported"
+    assert "report ready" in coordinator_messages(fake)[-1]
+
+
+def test_shell_start_race_retries_only_when_pane_is_unoccupied(env, monkeypatch):
+    crew, fake, repo = env
+    monkeypatch.setattr(crew.time, "sleep", lambda _: None)
+    fake.edit(lambda s: s.update(shell_not_ready=2))
+    crew.spawn("race", "agy", str(repo), "scout", "Look")
+    assert len(fake.calls("agent", "start")) == 3
+    fake.edit(lambda s: s.update(shell_not_ready=1, ambiguous_start=True))
+    with pytest.raises(crew.CrewError, match="ambiguous"):
+        crew.spawn("ambiguous", "agy", str(repo), "scout", "Look")
+    assert len(fake.calls("agent", "start")) == 4
+
+
+def test_followup_does_not_reuse_previous_report(env):
+    crew, fake, repo = env
+    task = crew.spawn("follow", "agy", str(repo), "scout", "Look")
+    write_report(task); fake.finish(task["name"]); crew.tick("w1:p0", crew.config())
+    crew.send("follow", "Look again")
+    fake.finish(task["name"]); crew.tick("w1:p0", crew.config())
+    assert crew.load("follow")["phase"] == "waiting-report"
+    assert len(coordinator_messages(fake)) == 1
+
+
+def test_quota_exhaustion_prevents_worktree_but_unknown_is_visible(env, monkeypatch, capsys):
+    crew, _, repo = env
+    cfg = crew.config(); cfg["quota"]["check_before_spawn"] = True
+    monkeypatch.setattr(crew, "config", lambda: cfg)
+    balance = {"provider": "agy", "checked_at": 0, "status": "known", "windows": [
+        {"group": "Gemini Models", "window": "weekly", "remaining_fraction": 0, "reset_at": "2099-01-01T00:00:00+00:00"}]}
+    monkeypatch.setattr(crew.quota, "read", lambda *a, **k: balance)
+    with pytest.raises(crew.CrewError, match="exhausted"):
+        crew.spawn("empty", "agy", str(repo), "scout", "Look")
+    assert not crew.task_file("empty").exists()
+    balance.update(status="unknown", reason="unavailable")
+    assert crew.main(["spawn", "available", "--agent", "agy", "--repo", str(repo), "--kind", "scout", "--task", "Look"]) == 0
+    assert "unknown" in capsys.readouterr().out
+
+
+def test_archive_keeps_report_and_refuses_cleanup_over_budget(env, monkeypatch):
+    crew, fake, repo = env
+    task = crew.spawn("keep", "agy", str(repo), "scout", "Look")
+    write_report(task, "Summary: Keep this exact report\n")
+    cfg = crew.config(); cfg["archive"] = {"max_bytes": 1}
+    monkeypatch.setattr(crew, "config", lambda: cfg)
+    with pytest.raises(crew.CrewError, match="budget"):
+        crew.done("keep")
+    assert Path(task["worktree"]).is_dir() and not fake.state.get("closed")
+    cfg["archive"]["max_bytes"] = 1_000_000
+    crew.done("keep")
+    assert not Path(task["worktree"]).exists()
+    assert "Keep this exact report" in crew.report("keep")
+    assert crew._report_fields(crew.load("keep"))["summary"] == "Keep this exact report"
+    assert "Keep this exact report" in crew.summary()
+
+
+def test_cleanup_keeps_nonarchived_evidence_until_explicit_discard(env):
+    crew, _, repo = env
+    task = crew.spawn("evidence", "agy", str(repo), "scout", "Look")
+    evidence = Path(task["worktree"]) / ".crew/screenshot.png"
+    evidence.write_bytes(b"image")
+    with pytest.raises(crew.CrewError, match="evidence"):
+        crew.done("evidence")
+    assert evidence.read_bytes() == b"image"
+    crew.done("evidence", force=True)
+    assert not evidence.exists()
+
+
+def test_computer_test_launch_uses_only_task_local_mcp_workspace(env, monkeypatch):
+    from student_crew import computer
+    crew, fake, repo = env
+    monkeypatch.setattr(computer, "paths", lambda: ("launcher", "client"))
+    monkeypatch.setattr(computer, "resolve_apps", lambda ids: {app: {"names": ["Calculator"]} for app in ids})
+    with pytest.raises(crew.CrewError, match="AGY test"):
+        crew.spawn("wrong", "kiro", str(repo), "test", "Look", computer_apps=["com.apple.calculator"])
+    assert not crew.task_file("wrong").exists()
+    task = crew.spawn("calculator", "agy-unattended", str(repo), "test", "Check 7+5", computer_apps=["com.apple.calculator"])
+    args = fake.state["agents"][task["name"]]["argv"]
+    directory = Path(task["worktree"]) / ".crew/computer"
+    assert args[-2:] == ["--add-dir", str(directory)]
+    assert "--settings" not in args
+    cfg = json.loads((directory / ".agents/mcp_config.json").read_text())
+    assert cfg["mcpServers"]["studentcrew-computer"]["args"][-2:] == ["--allow-app", "com.apple.calculator"]
+    assert "get_app_state before each action" in (Path(task["worktree"]) / ".crew/calculator.brief.md").read_text()
+    crew.done("calculator")
 
 
 def test_report_and_done(env):

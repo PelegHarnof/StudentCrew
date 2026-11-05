@@ -26,6 +26,7 @@ from uuid import UUID
 
 from . import __version__
 from .coordinator import codex_command
+from . import archive, quota
 
 WINDOWS = os.name == "nt"
 if WINDOWS:
@@ -37,7 +38,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ID_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,23}")
 PANE_RE = re.compile(r"[A-Za-z0-9:._-]{1,128}")
 KINDS = ("build", "scout", "review", "test")
-ACTIVE = ("starting", "working", "blocked", "no-report")
+ACTIVE = ("starting", "working", "blocked", "waiting-report", "no-report")
 WAKE_MODES = ("herdr", "codex-queue")
 # Environment that the watcher tab must share with the coordinator (Herdr panes
 # inherit the Herdr server's environment, not the caller's).
@@ -603,7 +604,36 @@ def worker_name_and_label(tid: str, agent: str, kind: str, parent: dict | None =
     return name, name
 
 
-def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None, parent=None, autowatch=True):
+def start_worker(task: dict, profile: dict) -> dict:
+    """Retry only a newly-created pane's shell-readiness refusal, never a live agent."""
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            return herdr("agent", "start", task["name"], "--kind", profile["kind"], "--pane", task["pane_id"],
+                         "--timeout", str(profile.get("start_timeout_ms", 60000)), "--", *profile.get("args", []),
+                         timeout=profile.get("start_timeout_ms", 60000) / 1000 + 10)
+        except CrewError as error:
+            if "not an available shell" not in str(error) or time.monotonic() >= deadline:
+                raise
+            agents = herdr("agent", "list").get("agents", [])
+            occupied = [a for a in agents if a.get("pane_id") == task["pane_id"] or a.get("name") == task["name"]]
+            if occupied:
+                # An ambiguous launch is not permission to start a second agent.
+                raise CrewError(f"Worker startup is ambiguous in {task['pane_id']}; existing agent left untouched.") from error
+            time.sleep(0.25)
+
+
+def report_is_fresh(task: dict) -> bool:
+    try:
+        stamp = Path(task["report"]).stat().st_mtime_ns
+    except (KeyError, OSError):
+        return False
+    if "report_before" in task:
+        return stamp != task["report_before"]
+    return stamp / 1_000_000_000 >= (task.get("prompted_at") or 0) - 1
+
+
+def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None, parent=None, autowatch=True, computer_apps=()):
     require_herdr()
     cfg = config()
     if autowatch and cfg.get("wake", {}).get("mode", "codex-queue") == "codex-queue":
@@ -624,6 +654,19 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
         raise CrewError(f"Task {tid} already exists. Task ids are permanent (also after `crew done`); pick a new id.")
     if not text.strip():
         raise CrewError("The task description is empty.")
+    profile = dict(cfg["agents"][agent])
+    computer_settings = None
+    if computer_apps:
+        from . import computer
+        if profile.get("kind") != "agy" or kind != "test":
+            raise CrewError("Computer Use is available for AGY test tasks only.")
+        computer_settings = computer.settings(computer_apps)
+    quota_result = None
+    provider = profile.get("kind")
+    if cfg.get("quota", {}).get("check_before_spawn", True) and provider in ("agy", "kiro"):
+        quota_result = quota.read(provider, state_dir(), ttl=cfg.get("quota", {}).get("cache_seconds", 60))
+        if quota.exhausted(quota_result, profile.get("quota_group")):
+            raise CrewError(f"{agent} has exhausted its known included allowance. No worker was started; choose another profile explicitly.\n" + quota.describe(quota_result))
 
     if parent:  # a reviewer shares the builder's worktree read-only
         repo, worktree, branch, base_sha = (Path(parent["repo"]), Path(parent["worktree"]),
@@ -651,6 +694,10 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
             "parent": parent["id"] if parent else None, "reviewer": None, "phase": "starting",
             "created": time.time(), "prompted_at": None, "prev": None, "seq": None, "notified": None,
             "tab_id": None, "pane_id": None}
+    if quota_result:
+        task["quota"] = quota_result
+    if computer_apps:
+        task["computer_apps"] = list(computer_apps)
     if not parent or "target_branch" in parent:  # a pre-upgrade builder's reviewer stays "unknown"
         task["target_branch"] = target_branch
     save(task)  # from here on `crew done <id>` can clean up whatever was created
@@ -661,7 +708,15 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
         values = {"ID": tid, "KIND": kind, "TASK": text.strip(), "WORKTREE": worktree, "BRANCH": branch,
                   "BASE": base_sha, "REPORT": report, "EVIDENCE": crew_dir / f"{tid}-evidence",
                   "PARENT_ID": parent["id"] if parent else "", "PARENT_REPORT": parent["report"] if parent else ""}
-        (crew_dir / f"{tid}.brief.md").write_text(render(kind, values), encoding="utf-8")
+        brief = render(kind, values)
+        if computer_apps:
+            brief += ("\n## Native Computer Use\nUse the studentcrew-computer MCP tools for these apps only: "
+                      + ", ".join(computer_apps) + ". Read get_app_state before each action and verify the result afterward. "
+                      "Stop on an app stop request or permission error. Do not change privacy/security settings. "
+                      "Test only the flows in this brief. Record exact steps and outcomes, including anything blocked.\n")
+            computer_workspace = computer.workspace(worktree, computer_settings)
+            profile["args"] = [*profile.get("args", []), "--add-dir", str(computer_workspace)]
+        (crew_dir / f"{tid}.brief.md").write_text(brief, encoding="utf-8")
         tab = herdr("tab", "create", "--cwd", str(worktree), "--label", task["tab_label"], "--no-focus")
         task["tab_id"] = tab["tab"]["tab_id"]
         task["pane_id"] = tab["root_pane"]["pane_id"]
@@ -671,16 +726,13 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
         save(task)
         raise CrewError(f"{error}\n{tid} was recorded as failed; `crew done {tid}` removes its worktree and tab.") from error
 
-    profile = cfg["agents"][agent]
     try:
         if profile.get("kind") == "agy" and cfg.get("trust_agy_worktrees", True):
             try:
                 trust_agy_worktree(worktree)
             except OSError as error:
                 raise CrewError(f"Failed to register AGY trust for {worktree}: {error}")
-        started = herdr("agent", "start", task["name"], "--kind", profile["kind"], "--pane", task["pane_id"],
-                        "--timeout", str(profile.get("start_timeout_ms", 60000)), "--", *profile.get("args", []),
-                        timeout=profile.get("start_timeout_ms", 60000) / 1000 + 10)
+        started = start_worker(task, profile)
     except CrewError as error:
         task["phase"] = "blocked" if error.code == "agent_not_ready" else "failed"
         task["error"] = str(error)
@@ -698,9 +750,13 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
 
 
 def prompt(task: dict, text: str) -> None:
+    try:
+        task["report_before"] = Path(task["report"]).stat().st_mtime_ns
+    except FileNotFoundError:
+        task["report_before"] = None
     herdr("agent", "prompt", task.get("name") or f"crew-{task['id']}", text)
     # "prompted" is not "working": the agent may still look idle for a moment after submission.
-    task.update(phase="working", prompted_at=time.time(), prev="prompted", notified=None)
+    task.update(phase="working", prompted_at=time.time(), prev="prompted", notified=None, report_wait_started=None)
     save(task)
 
 
@@ -721,11 +777,11 @@ def report(tid: str) -> str:
         out.append(f"merged into {task['merged']['into']} at {task['merged']['head'][:12]}")
     if task.get("error"):
         out.append(f"error: {task['error']}")
-    out.append(_read_or(task["report"], "(no report yet)"))
+    out.append(_read_or(report_path(task), "(no report yet)"))
     if task.get("reviewer"):
         reviewer = load(task["reviewer"])
         out += [f"\n# review {reviewer['id']} · {reviewer['agent']} · {reviewer['phase']}",
-                _read_or(reviewer["report"], "(no review yet)")]
+                _read_or(report_path(reviewer), "(no review yet)")]
     if task["kind"] == "build" and Path(task["worktree"]).is_dir():
         stat = git(task["worktree"], "diff", "--stat", f"{task['base']}..HEAD", check=False)
         dirty = git(task["worktree"], "status", "--porcelain", check=False)
@@ -746,14 +802,52 @@ def _read_or(path, fallback: str) -> str:
         return fallback
 
 
+def report_path(task):
+    current = Path(task["report"])
+    if current.is_file() or not task.get("archive"):
+        return current
+    return Path(task["archive"]) / f"{task['id']}.report.md"
+
+
+@contextmanager
+def state_lock():
+    fd = os.open(state_dir() / "cleanup.lock", os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        with _exclusive_lock(fd):
+            yield
+    finally:
+        os.close(fd)
+
+
 def done(tid: str, *, force=False, delete_branch=False) -> str:
+    with state_lock():
+        return _done(tid, force=force, delete_branch=delete_branch)
+
+
+def _done(tid: str, *, force=False, delete_branch=False) -> str:
     task = load(tid)
     reviewers = [t for t in all_tasks() if t.get("parent") == tid]
     if task["owns_worktree"] and Path(task["worktree"]).is_dir():
         dirty = git(task["worktree"], "status", "--porcelain")
         if dirty and not force:
             raise CrewError(f"{tid} has uncommitted changes in {task['worktree']}. Commit them, or use --force to discard.")
+        crew_dir = Path(task["worktree"]) / ".crew"
+        known = {f"{row['id']}.{suffix}" for row in [task, *reviewers] for suffix in ("brief.md", "report.md", "settings.json")}
+        if task.get("computer_apps"):
+            known.add("computer/.agents/mcp_config.json")
+        other = [p for p in crew_dir.rglob("*") if (p.is_file() or p.is_symlink()) and p.relative_to(crew_dir).as_posix() not in known]
+        if other and not force:
+            raise CrewError("Task evidence or extra .crew files are not covered by the text archive. Move them to permanent storage before cleanup, or use --force to discard them. Worktree kept.")
+    settings = config().get("archive", {})
+    try:
+        snapshots = archive.preserve([task, *reviewers], state_dir() / "archives",
+                                     max_bytes=settings.get("max_bytes", 128 * 1024 * 1024),
+                                     max_file_bytes=settings.get("max_file_bytes", 256 * 1024))
+    except archive.ArchiveError as error:
+        raise CrewError(str(error)) from error
     for row in [task, *reviewers]:
+        row["archive"] = snapshots[row["id"]]
+        save(row)  # record the durable copy before closing tabs or deleting anything
         close_tab(row.get("tab_id"))
         row["phase"] = "closed"
         row.setdefault("closed_at", time.time())
@@ -824,7 +918,7 @@ def status() -> str:
 def _report_fields(task: dict) -> dict[str, str]:
     """Read a bounded report excerpt; missing reports never imply success."""
     try:
-        with Path(task["report"]).open(encoding="utf-8", errors="replace") as handle:
+        with report_path(task).open(encoding="utf-8", errors="replace") as handle:
             text = handle.read(32768)
     except (KeyError, OSError):
         return {}
@@ -864,7 +958,7 @@ def summary(*, hours: int = 24, limit: int = 10) -> str:
         recent = max(value for value in stamps if isinstance(value, (int, float)))
         if (merged or phase == "closed") and recent < cutoff:
             continue
-        fields = _report_fields(task) if phase in ("reported", "reviewed") else {}
+        fields = _report_fields(task) if phase in ("reported", "reviewed", "closed") or merged else {}
         detail = ""
         if merged:
             group, label = "Recently merged", f"merged into {merged.get('into', '?')}"
@@ -873,7 +967,7 @@ def summary(*, hours: int = 24, limit: int = 10) -> str:
         elif phase in ("blocked", "failed", "no-report"):
             group, label = "Needs attention", phase
             detail = str(task.get("error") or "Inspect the worker tab and task report.")[:240]
-        elif fields.get("status", "").lower() in ("failed", "needs-decision"):
+        elif fields.get("status", "").lower() in ("fail", "failed", "blocked", "needs-decision"):
             group, label = "Needs attention", f"worker reported {fields['status']}"
         elif phase == "reviewed":
             review = by_id.get(task.get("reviewer"), {})
@@ -893,7 +987,7 @@ def summary(*, hours: int = 24, limit: int = 10) -> str:
         line = f"- {task['id']} · {project}: {label}"
         if detail:
             line += f"\n  {detail}"
-        if phase != "closed":
+        if phase != "closed" or task.get("archive"):
             line += f"\n  Details: crew report {task['id']}"
         groups[group].append((recent, line))
     lines = [f"StudentCrew catch-up · recent activity: past {hours} hours",
@@ -1301,11 +1395,7 @@ def deliver(coordinator: str, agents: list[dict], cfg: dict, *, now: float | Non
 
 
 def finished(task: dict, *, now: float | None = None) -> None:
-    fresh = False
-    try:
-        fresh = Path(task["report"]).stat().st_mtime >= (task.get("prompted_at") or 0) - 1
-    except FileNotFoundError:
-        pass
+    fresh = report_is_fresh(task)
     title = task_title(task)
     if not fresh:
         task["phase"] = "no-report"
@@ -1411,6 +1501,7 @@ def _tick_task(tid: str, by_name: dict, cfg: dict, *, now: float | None = None) 
                    task_id=task["id"], urgent=True, event="blocked", metadata=task_meta(task), now=now)
     elif state == "working":
         task["phase"] = "working"
+        task["report_wait_started"] = None
         if task["notified"] == "blocked":
             task["notified"] = None
         current_time = time.time() if now is None else now
@@ -1430,9 +1521,22 @@ def _tick_task(tid: str, by_name: dict, cfg: dict, *, now: float | None = None) 
             turn_ended = task["prev"] in ("working", "blocked") or (seq is not None and seq != task["seq"])
             current_time = time.time() if now is None else now
             never_started = task["prev"] == "prompted" and current_time - task["prompted_at"] > cfg.get("stall_seconds", 120)
-            if turn_ended or never_started:
-                if task["phase"] != "no-report":
-                    finished(task, now=now)
+            if report_is_fresh(task):
+                finished(task, now=now)
+            elif turn_ended or never_started or task["phase"] in ("waiting-report", "no-report"):
+                # Runtime "idle" can be a background tool waiting, not the end of
+                # the task. The final report is the completion contract.
+                if task.get("report_wait_started") is None:
+                    task["report_wait_started"] = current_time
+                waited = current_time - task["report_wait_started"]
+                if never_started or waited >= cfg.get("report_grace_seconds", 120):
+                    if task["phase"] != "no-report":
+                        task["phase"] = "no-report"
+                        title = task_title(task)
+                        notify(f"{title} ({agent_label(task['agent'])}) has no final report after waiting; inspect tab {task_tab(task)}.",
+                               task_id=tid, urgent=True, event="no-report", metadata=task_meta(task), now=now)
+                else:
+                    task["phase"] = "waiting-report"
             elif task["prev"] == "prompted":
                 state = "prompted"  # keep waiting for the turn to start
     task["prev"], task["seq"] = state, seq
@@ -1497,6 +1601,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--base", default="HEAD", help="commit to start from (default: the repo's HEAD)")
     s.add_argument("--target", help="branch an approved merge goes into (default: the --base branch, if it is one)")
     s.add_argument("--no-review", action="store_true", help="skip the automatic AGY review of a build")
+    s.add_argument("--computer-app", action="append", default=[], metavar="BUNDLE_ID",
+                   help="allow native Mac Computer Use for this AGY test; repeat for each app")
     m = sub.add_parser("send", help="message a worker (follow-up, fix request, answer)")
     m.add_argument("id")
     m.add_argument("text")
@@ -1519,6 +1625,16 @@ def parser() -> argparse.ArgumentParser:
     b = sub.add_parser("rebind", help="point the running watcher at this (or another) coordinator pane")
     b.add_argument("--coordinator", help="pane id (default: this pane)")
     sub.add_parser("doctor", help="check installed tools and config")
+    q = sub.add_parser("quota", help="read Kiro/AGY allowances without model calls")
+    q.add_argument("--agent", choices=("kiro", "agy"))
+    q.add_argument("--refresh", action="store_true")
+    q.add_argument("--json", action="store_true")
+    sub.add_parser("archives", help="show bounded report archive storage")
+    c = sub.add_parser("computer", help="native macOS Computer Use bridge for AGY")
+    c.add_argument("action", choices=("doctor", "serve"))
+    c.add_argument("--allow-app", action="append", default=[])
+    c.add_argument("--max-calls", type=int, default=1000)
+    c.add_argument("--max-seconds", type=int, default=28800)
     return root
 
 
@@ -1528,7 +1644,7 @@ def main(argv=None) -> int:
         if args.command == "spawn":
             text = Path(args.task_file).read_text(encoding="utf-8") if args.task_file else args.task
             task = spawn(args.id, args.agent, args.repo, args.kind, text, base=args.base, target=args.target,
-                         review=False if args.no_review else None)
+                         review=False if args.no_review else None, computer_apps=args.computer_app)
             note = " (startup is waiting on a dialog; the watcher will tell you)" if task["phase"] == "blocked" else ""
             print(f"{task['id']}: {task['agent']} {task['kind']} started in tab {task_tab(task)}{note}\n"
                   f"project {where(task)} · worktree {task['worktree']} · branch {task['branch']}")
@@ -1537,6 +1653,8 @@ def main(argv=None) -> int:
                 print(f"note: the running watcher wakes pane {bound}, not this one. If this pane is the "
                       "coordinator now, run `crew rebind`.")
             print("End your turn now; the watcher messages you when it finishes.")
+            if task.get("quota", {}).get("status") == "unknown":
+                print("note: " + quota.describe(task["quota"]))
         elif args.command == "send":
             send(args.id, args.text)
             print(f"sent to {args.id}")
@@ -1558,8 +1676,22 @@ def main(argv=None) -> int:
             print(rebind(args.coordinator))
         elif args.command == "doctor":
             print(doctor())
+        elif args.command == "quota":
+            results = [quota.read(provider, state_dir(), refresh=args.refresh,
+                                  ttl=config().get("quota", {}).get("cache_seconds", 60))
+                       for provider in ([args.agent] if args.agent else ["kiro", "agy"])]
+            print(json.dumps(results, indent=2) if args.json else "\n".join(quota.describe(result) for result in results))
+        elif args.command == "archives":
+            maximum = config().get("archive", {}).get("max_bytes", 128 * 1024 * 1024)
+            print(f"{archive.usage(state_dir() / 'archives'):,} / {maximum:,} bytes; brief/report text only. Nothing is auto-deleted.")
+        elif args.command == "computer":
+            from . import computer
+            if args.action == "doctor":
+                print(computer.doctor())
+            else:
+                computer.serve(args.allow_app, max_calls=args.max_calls, max_seconds=args.max_seconds)
         return 0
-    except (CrewError, OSError, ValueError) as error:
+    except (CrewError, OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"crew: {error}", file=sys.stderr)
         return 2
 
