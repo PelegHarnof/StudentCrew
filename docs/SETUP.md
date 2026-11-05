@@ -4,7 +4,7 @@
 
 ## Get the checkout
 
-You need the repository files first. Clone them with Git (`git clone https://github.com/PelegHarnof/StudentCrew.git`), or download and unpack a source archive of the repository if Git is not installed yet. A script inside the checkout cannot install the Git you need to clone it. StudentCrew runs from this checkout; a standalone wheel is not supported.
+You need the repository files first. Clone them with Git (`git clone https://github.com/PelegHarnof/StudentCrew.git`), or on macOS/Linux download and unpack a source archive if Git is not installed yet. Native Windows should use a Git clone so `.gitattributes` supplies the CRLF line endings required by the batch launchers. A script inside the checkout cannot install the Git you need to clone it. StudentCrew runs from this checkout; a standalone wheel is not supported.
 
 ## Commands
 
@@ -34,7 +34,19 @@ Each tool is reported as `ok`, `missing`, `broken` (found but does not run), `in
 
 Setup does not check sign-in, account or model access, the Herdr server and socket, or the full crew workflow. `crew doctor` does not either. After setup, sign in to each agent yourself (`codex` once, `kiro-cli login`, `agy` once in a browser), then run `./bin/live-check` from a plain Herdr shell. It sends AGY one small real prompt; `--kiro` also spends Kiro credits.
 
-On native Windows, use `bin\live-check.cmd` instead. The optional `crew` shortcut has separate Bash/Zsh and PowerShell installers; see the [README](../README.md#optional-type-crew-from-anywhere).
+On native Windows, use `bin\live-check.cmd` instead. The optional `crew` shortcut has separate Bash/Zsh and PowerShell installers; see the [shortcut guide](SHORTCUT.md).
+
+## Optional native Mac testing
+
+The basic crew does not require Computer Use. For native app QA, separately
+install/enable the OpenAI desktop Computer Use runtime and its signed launcher,
+then run `./bin/crew computer doctor`. Setup does not install that proprietary
+runtime or grant OS privacy permissions. [Computer Use](COMPUTER_USE.md) explains
+its prerequisites, experimental status and Xcode Device Hub support.
+
+Kiro/AGY usage checks are built in. They reuse the installed CLIs and existing
+login state; no CodexBar app or new tracking service is required. See
+[quota readers](QUOTAS.md).
 
 ## Installation sources
 

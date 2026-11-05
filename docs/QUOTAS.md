@@ -5,7 +5,8 @@
 ./bin/crew quota --agent kiro --refresh --json
 ```
 
-StudentCrew includes narrow Python readers derived from the MIT CodexBar project.
+StudentCrew includes narrow Python readers derived from the MIT
+[CodexBar project](https://github.com/steipete/CodexBar).
 No CodexBar app, Swift build, Homebrew package or new login is required.
 
 - Kiro: reads the existing CLI identity from SQLite in read-only mode and calls
