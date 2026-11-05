@@ -6,9 +6,60 @@ Live-workflow baseline: commit `687ecc3` (version 0.2.0). For the October 22 sho
 
 ## Queued notifications — November 4, 2026
 
-The new launcher gives the coordinator a dedicated authenticated local Codex server, and notifications default to its separate message queue. Local fixture checks passed: **37 passed, 3 skipped**. Fake Codex processes verified Herdr environment transfer, connection-token handling, exit cleanup, exact queue targeting, failure retention, and rebinding without consuming pending notices. The installed Codex CLI passed the new help/capability probes. No real Codex server, worker, provider quota read, or notification live test ran for these checks.
+The launched Herdr coordinator passed automatic report-ready wake-up after a
+20.005-second scout delay. The owner confirmed an unfinished draft stayed
+unchanged and unsent. Each of two completed individual scouts produced exactly
+one report-ready notice, and the outbox was empty. Same-session rebinding passed.
+Original diagnostics remain in ignored
+`state/notification-live-qn-1104-14652e/RESULTS.md`.
 
-Automatic unattended wake-up and preservation of an unfinished terminal draft are still **unverified live**. Run the [notification check](NOTIFICATIONS.md) after launching the coordinator in Herdr and explicitly requesting testing. The earlier live workflow evidence below predates this transport change.
+That run also found two premature no-report alerts and a paired scout that could
+not start in a new shell pane. The runtime now waits for a fresh report, gives
+missing reports a grace period, recognizes late reports, and retries only an
+unoccupied new pane's explicit shell-readiness refusal. Regression fixtures cover
+these paths, stale reports after follow-up, and close completions after starting
+a fresh watcher process. The exact original Herdr paired-scout scenario has not
+been rerun live after the fix.
+
+A separate real authenticated Codex server test delivered two notices together,
+stopped its server, confirmed a later notice stayed in the outbox, resumed the
+same persisted test chat on a new server, and delivered the retained notice with
+the new token/binding. The user's coordinator and watcher were not retargeted.
+This validates native transport recovery; it is not a complete interactive
+Herdr coordinator restart test.
+
+## Built-in readers, preservation and Computer Use — November 4, 2026
+
+- **Local automated suite: 72 passed, 3 skipped.** Includes usage-format validation,
+  guarded Kiro V2 fallback, read-only credential discovery, redirect rejection,
+  sanitized caches, exhausted-allowance dispatch refusal, immutable report
+  archives, capacity refusal before cleanup, retained evidence, scoped app tools,
+  native consent matching, budgets and disconnect/stop handling.
+- **Live AGY usage:** returned Gemini and Claude/GPT weekly and five-hour windows,
+  using the structured built-in command without a model turn.
+- **Live Kiro usage:** this account's direct API identity was unavailable; the
+  guarded V2 built-in command returned 1000 included credits, 0 used, resetting
+  December 1. No Kiro model prompt or paid-overage change was made.
+- **Native controller:** directly entered `2+2` in Calculator and observed `4`.
+- **Real AGY through MCP:** entered `7+5` in Calculator and observed `12`. Stream
+  records contain successful native `get_app_state`, `press_key` and `type_text`
+  calls and a final PASS. The controller launched no Codex model. AGY supplied
+  the test reasoning and used its allowance.
+- **Xcode 27.1 Device Hub:** exact localized app consent and native app-state
+  retrieval passed. No physical-phone app flow is claimed from that check.
+- **iOS 27.0 simulator through Device Hub:** built a disposable SwiftUI counter
+  app and created a dedicated iPhone 17 simulator. AGY selected only that device,
+  observed `Count: 0`, clicked Add one twice, verified `Count: 2`, clicked Reset
+  and verified `Count: 0`, using native MCP app tools. Successful tool records and
+  a final PASS were retained. The owned simulator was shut down and deleted.
+- **Packaging:** built the wheel in an isolated build environment and verified
+  both upstream MIT license files are included. Runtime Python dependencies
+  remain empty.
+- **Check-only setup:** Python 3.13.3, Git 2.52.0, Herdr 0.9.5, Codex CLI 0.166.0,
+  Kiro CLI 2.33.0 and AGY 1.5.0 passed installed capability probes.
+
+Private live records are retained under ignored `state/runtime-validation/`.
+Fixtures run without accounts or model requests; live checks are separate.
 
 ## Platform matrix
 
@@ -19,7 +70,7 @@ Automatic unattended wake-up and preservation of an unfinished terminal draft ar
 | Windows via WSL 2 | Not in CI | Not in CI | Not run | Not run |
 | Native Windows (experimental) | Passed | Runs | Not run | Not run |
 
-CI runs on every push to `main`, `slim` and `crew/**` branches and on pull requests: the 13 existing tests on Ubuntu, macOS and Windows with Python 3.11 and 3.13, shell and PowerShell syntax checks, a read-only process-liveness probe, `crew --version` and a check-only setup run. [Run 39680774159](https://github.com/PelegHarnof/StudentCrew/actions/runs/39680774159) passed all six jobs on `687ecc3`. Fixture CI does not show that a real installation or a live agent works on those systems.
+CI runs on every push to `main`, `slim` and `crew/**` branches and on pull requests: the automated suite on Ubuntu, macOS and Windows with Python 3.11 and 3.13, shell and PowerShell syntax checks, a read-only process-liveness probe, `crew --version` and a check-only setup run. [Run 39680774159](https://github.com/PelegHarnof/StudentCrew/actions/runs/39680774159) passed all six jobs on the older baseline `687ecc3`. Fixture CI does not show that a real installation or a live agent works on those systems.
 
 ## Live checks (macOS)
 
@@ -35,9 +86,9 @@ CI runs on every push to `main`, `slim` and `crew/**` branches and on pull reque
 
 ## Not yet verified
 
-- **Draft safety:** the new default queue route awaits its live check. An earlier attempt with the prior notification setup was inconclusive.
-- **Worker start failure:** an early worker failed to start with "pane not an available shell". Later workers started normally; the cause was not identified.
+- **Interactive coordinator restart:** native server resume/recovery passed in isolation, but a complete Herdr UI restart has not been exercised.
+- **Worker startup:** the shell-readiness retry passed fixtures; the exact failed paired-scout live scenario has not been rerun.
 - **Trust-all confirmation:** StudentCrew does not detect kiro-cli's confirmation screen.
 - **Live-check script:** the current `bin/live-check` (unique agent names, scratch repositories under `state/`, blocked tabs kept open) passed syntax and fixture checks but has not been rerun end to end.
-- **Live multi-project work:** `crew rebind` against a restarted coordinator and two-project `crew merge` were verified only with a fake Herdr.
+- **Live multi-project work:** two-project `crew merge` was verified only with a fake Herdr.
 - **Clean installs and other platforms:** `bin/setup --install` has run only against fake tools and installers. No live agent workflow has run on Linux, WSL 2 or native Windows.

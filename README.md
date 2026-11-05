@@ -62,7 +62,22 @@ Then describe the work in plain language, for example:
 
 The coordinator picks a worker, dispatches it and ends its turn; you can keep talking to it meanwhile. When the work is done it summarizes the result and asks before merging. You don't need to run crew commands yourself; the coordinator uses them as described in [docs/COORDINATOR.md](docs/COORDINATOR.md). Run StudentCrew from this checkout; a standalone wheel install is not supported.
 
-When you return after being away, ask the coordinator to **"catch me up"**. It can run `./bin/crew summary` to show blocked work, reports ready, reviewed changes awaiting your approval, running tasks, and recent merges or closures. The command reads local records without calling models, sending messages, or consuming queued updates. It includes every open task and defaults to a 24-hour window for recent activity; use `--hours 168` for a week and `--limit 20` for longer lists. A finished review is shown as approved only when its available report explicitly says `Verdict: approve`. This is a shell command, not a registered `/summary` slash command in Codex. Older closed tasks may lack activity timestamps, and reports removed with their worktrees remain unavailable.
+When you return after being away, ask the coordinator to **"catch me up"**. It can run `./bin/crew summary` to show blocked work, reports ready, reviewed changes awaiting your approval, running tasks, and recent merges or closures. The command reads local records without calling models, sending messages, or consuming queued updates. It includes every open task and defaults to a 24-hour window for recent activity; use `--hours 168` for a week and `--limit 20` for longer lists. A finished review is shown as approved only when its available report explicitly says `Verdict: approve`. This is a shell command, not a registered `/summary` slash command in Codex. New cleanups retain reports; older deleted reports cannot be recovered automatically.
+
+### Usage checks and Mac app testing
+
+`./bin/crew quota` reads Kiro's included credits and AGY's model-group windows. It uses the same provider techniques as CodexBar in a small built-in Python reader; **CodexBar is not required**. Before dispatch, a known exhausted allowance stops that worker from starting. Unavailable usage is labeled unknown, and choosing another worker remains explicit. No token telemetry or Codex usage tracking is collected. See [usage details](docs/QUOTAS.md).
+
+AGY can test native Mac apps through the installed OpenAI Computer Use controller. Select the exact apps for each test:
+
+```sh
+./bin/crew computer doctor
+./bin/crew spawn calculator-check --agent agy-unattended --kind test \
+  --repo /absolute/path/to/project --computer-app com.apple.calculator \
+  --task 'Use Calculator to check 7+5 displays 12. Report exact steps and results.'
+```
+
+The example skips AGY approvals for that task; use it only for authorized unattended testing. Ordinary `agy` keeps its approvals. The bridge starts no Codex model. AGY supplies the decisions using its own allowance; the coordinator still uses Codex for coordination. Mac apps, Simulator and Xcode Device Hub use the same app controller. Device Hub can expose a paired physical iPhone's screen where Apple's requirements allow it. See [Computer Use setup, scope and limits](docs/COMPUTER_USE.md).
 
 ### Optional: type `crew` from anywhere
 
@@ -104,9 +119,10 @@ The launcher explicitly selects the coordinator role and its instructions. Openi
 | Task records and watcher state | This checkout's ignored `state/` directory |
 | Worker code and research files | Separate Git worktrees under `~/.studentcrew/worktrees/<project>-<task-id>/` |
 | Worker briefs, reports and evidence | The worker's ignored `.crew/` directory inside its worktree |
+| Brief/report text retained before cleanup | This checkout's ignored `state/archives/`, capped at 128 MiB by default |
 | Approved code changes | Merged into the target project's recorded branch in its own repository |
 
-Tell the coordinator which project to work on, including its absolute path. It passes that repository to workers. A worktree contains project files, not only messages. Research destinations depend on the task brief; ask for lasting research to be saved in the target project's research folder. Before marking a task done, preserve any needed reports or evidence in the permanent project folder: cleanup removes the worker's worktree, including its ignored `.crew/` files. `CREW_HOME` and `CREW_WORKTREES` can override the default state/configuration and worktree locations. Provider chat history follows each provider's own storage rules; StudentCrew's task records are not a complete chat archive.
+Tell the coordinator which project to work on, including its absolute path. It passes that repository to workers. A worktree contains project files, not only messages. Research destinations depend on the task brief; ask for lasting research to be saved in the target project's research folder. Cleanup saves small briefs and reports before removing a worktree, so `crew report <id>` still works afterward. It does not copy projects, dependencies, videos or screenshots. Extra `.crew` evidence blocks normal cleanup until you move it to permanent storage or explicitly discard it with `--force`. If the text archive reaches its cap or a report exceeds 256 KiB, cleanup stops and keeps the worktree. Nothing is auto-deleted to make room. `crew archives` shows storage; [preservation details](docs/PRESERVATION.md) explain configuration. `CREW_HOME` and `CREW_WORKTREES` override state/configuration and worktree locations. Provider chat history follows each provider's own storage rules; task records are not a complete chat archive.
 
 ## Platforms
 
@@ -144,7 +160,8 @@ Merges and destructive actions always wait for your approval. The coordinator pu
 
 ## Known limits
 
-- Automatic updates now use a separate Codex queue. Preserving an unfinished draft and waking an unattended coordinator still need a real Herdr terminal check; passing fixture tests does not establish that result. The older explicitly configured `herdr` wake mode still types into the input.
+- Native queued updates passed unattended wake-up and user-confirmed draft preservation in Herdr. Isolated server restart/recovery also passed; a complete interactive Herdr coordinator restart has not been exercised. The older explicitly configured `herdr` wake mode still types into the input.
+- Worker idle status can include background work. The watcher waits for a fresh final report and allows a configurable 120-second grace period before flagging a missing report. A late report can recover without restarting the worker.
 - StudentCrew cannot yet detect kiro-cli's trust-all confirmation screen; Herdr reports the agent as ready while it waits there.
 - `bin/setup --install` has been exercised only with fake tools and installers, not on clean machines.
 
@@ -176,19 +193,20 @@ Firstmate is the broader orchestration project. StudentCrew deliberately focuses
 - **One runtime:** Herdr owns terminals, agent state and messaging.
 - **Small control surface:** plain routing rules, short briefs, local reports and an event-driven watcher.
 - **Local delivery:** branches and approved merges, with no required PR or publishing pipeline.
-- **Less machinery:** no fleet hierarchy, quota engine or token telemetry.
+- **Less machinery:** no fleet hierarchy or token telemetry; only narrow Kiro/AGY allowance checks.
 
 It is an independent implementation and does not aim to replace firstmate. Models and profiles are configurable ([config/agents.json](config/agents.json)) and are not limited to student-only tiers; users supply their own accounts under vendor terms.
 
 ## Roadmap
 
-- **Computer-use end-to-end checks (research).** Explore browser and desktop E2E checks run by workers, plus a supported Codex Computer Use integration where feasible. Minimize coordinator turns and make model usage costs explicit: Codex still handles dispatch and review, and worker models use their own limits. Nothing here is implemented yet.
-- Close the known limits above: draft-safe notifications, detecting kiro-cli's startup confirmation, and live runs on Linux, WSL 2 and native Windows.
+- Broader native-app coverage beyond Calculator and the iOS counter-app check; physical-phone app flows through Device Hub still need a specific target app and test scenario.
+- Detect kiro-cli's startup confirmation and add live runs on Linux, WSL 2 and native Windows.
 
 ## Credits
 
 - **Kun Chen**: [firstmate](https://github.com/kunchenguid/firstmate) for the coordinator-and-crew design; [no-mistakes](https://github.com/kunchenguid/no-mistakes) for validation-workflow inspiration.
 - **The Herdr team**: [Herdr](https://herdr.dev) and its [source](https://github.com/herdrdev/herdr), the runtime and messaging engine the crew runs on.
+- **Peter Steinberger and Songkeys**: provider quota techniques from CodexBar and native Computer Use interoperability from claude-codex-computer-use; [source pins and MIT notices](third_party/README.md).
 - **OpenAI, AWS (Kiro), Anthropic (Claude) and Google**: the coding tools and models used by the default crew. Those tools keep their own terms and licenses.
 
 StudentCrew is written by Peleg Harnof; its original code is available under the [MIT license](LICENSE). Credits identify inspiration and dependencies, not endorsement.
