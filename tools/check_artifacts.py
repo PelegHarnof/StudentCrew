@@ -10,14 +10,16 @@ import zipfile
 from check_repo import private_path, tracked
 
 NOTICES = {"LICENSE", "third_party/CodexBar-LICENSE", "third_party/claude-codex-computer-use-LICENSE"}
-SOURCE_RUNTIME = {"bin/coordinator", "bin/crew", "bin/setup", "bin/coordinator.cmd", "bin/crew.cmd",
-                  "bin/setup.cmd", "config/agents.json", "config/routes.md", "prompts/test.md", "README.md"}
+SOURCE_RUNTIME = {"AGENTS.md", "MISSION.md", "README.md", "docs/COORDINATOR.md"}
+RUNTIME_DIRS = ("bin/", "config/", "prompts/", "src/student_crew/")
 
 
 def check_names(names, files, *, wheel=False):
     problems = []
     if wheel:
         notices = {name.split(".dist-info/licenses/", 1)[1] for name in names if ".dist-info/licenses/" in name}
+        modules = {name.removeprefix("src/") for name in files if name.startswith("src/student_crew/")}
+        problems += [f"Wheel lacks runtime input: {name}" for name in sorted(modules - names)]
         for name in names:
             if ".dist-info/" in name:
                 tail = name.split(".dist-info/", 1)[1]
@@ -27,7 +29,8 @@ def check_names(names, files, *, wheel=False):
                 problems.append(f"Untracked wheel content: {name}")
     else:
         notices = set(names)
-        for name in SOURCE_RUNTIME - names:
+        expected = SOURCE_RUNTIME | {name for name in files if name.startswith(RUNTIME_DIRS)}
+        for name in sorted(expected - names):
             problems.append(f"Source archive lacks runtime input: {name}")
         for name in names:
             metadata = name in ("PKG-INFO", "setup.cfg") or (name.startswith("src/student_crew.egg-info/")

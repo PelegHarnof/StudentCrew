@@ -1,4 +1,4 @@
-include AGENTS.md CHANGELOG.md CONTRIBUTING.md SECURITY.md
+include AGENTS.md CHANGELOG.md CONTRIBUTING.md MISSION.md SECURITY.md
 include .gitattributes .gitignore
 include bin/_pycheck.py bin/_python.cmd bin/_python.sh
 include bin/coordinator bin/coordinator.cmd bin/coordinator.py

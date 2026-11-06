@@ -73,12 +73,16 @@ def _replace(src: Path, dst: Path) -> None:
 def _exclusive_lock(fd: int, timeout: float = 30.0):
     """Hold an exclusive lock on an open lockfile descriptor.
 
-    POSIX uses flock (blocking, as before). Windows locks one byte at offset 0 with
-    msvcrt (a valid region even for an empty file), polls for at most `timeout`
-    seconds, and only unlocks a lock it actually acquired.
+    POSIX uses blocking flock unless `timeout` is zero. Windows locks one byte at
+    offset 0 with msvcrt and waits up to `timeout` seconds. A zero timeout refuses
+    a competing owner immediately on either platform.
     """
     if not WINDOWS:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        flags = fcntl.LOCK_EX | (fcntl.LOCK_NB if timeout == 0 else 0)
+        try:
+            fcntl.flock(fd, flags)
+        except BlockingIOError:
+            raise CrewError("Another StudentCrew process already holds this lock.") from None
         try:
             yield
         finally:
@@ -91,6 +95,8 @@ def _exclusive_lock(fd: int, timeout: float = 30.0):
             msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
             break
         except OSError:
+            if timeout == 0:
+                raise CrewError("Another StudentCrew process already holds this lock.") from None
             if time.monotonic() >= deadline:
                 raise CrewError(f"Timed out after {timeout:.0f}s waiting for another StudentCrew process to release its lock.")
             time.sleep(0.1)
@@ -272,6 +278,11 @@ def trust_agy_worktree(worktree: Path | str, *, settings_path: Path | str | None
         raise CrewError("Worktree path cannot be empty.")
 
     target_path = Path(settings_path) if settings_path is not None else agy_settings_path()
+    try:
+        # Lock and replace the settings file itself, leaving any configured link intact.
+        target_path = target_path.resolve(strict=target_path.is_symlink())
+    except (OSError, RuntimeError) as error:
+        raise CrewError(f"Failed resolving AGY settings at {target_path}: {error}") from error
     try:
         target_path.parent.mkdir(parents=True, exist_ok=True)
     except OSError as error:
@@ -632,8 +643,8 @@ def start_worker(task: dict, profile: dict) -> dict:
 
 def report_is_fresh(task: dict) -> bool:
     try:
-        stamp = Path(task["report"]).stat().st_mtime_ns
-    except (KeyError, OSError):
+        stamp = current_report_path(task).stat().st_mtime_ns
+    except (CrewError, KeyError, OSError):
         return False
     if "report_before" in task:
         return stamp != task["report_before"]
@@ -774,7 +785,7 @@ def prompt(task: dict, text: str) -> None:
     if task["phase"] in ("closed", "cleanup-pending"):
         raise CrewError(f"{task['id']} is {task['phase']}.")
     try:
-        task["report_before"] = Path(task["report"]).stat().st_mtime_ns
+        task["report_before"] = current_report_path(task).stat().st_mtime_ns
     except FileNotFoundError:
         task["report_before"] = None
     herdr("agent", "prompt", task.get("name") or f"crew-{task['id']}", text)
@@ -824,18 +835,26 @@ def _read_or(path, fallback: str) -> str:
         return fallback
 
 
-def report_path(task):
+def current_report_path(task: dict) -> Path:
     current = Path(task["report"])
+    require_local_crew_dir(current.parent)
+    if current.is_symlink() or (current.exists() and not current.is_file()):
+        raise CrewError(f"Expected a regular report file at {current}")
+    return current
+
+
+def report_path(task: dict) -> Path:
+    current = current_report_path(task)
     if current.is_file() or not task.get("archive"):
         return current
     return Path(task["archive"]) / f"{task['id']}.report.md"
 
 
 @contextmanager
-def state_lock():
-    fd = os.open(state_dir() / "cleanup.lock", os.O_CREAT | os.O_RDWR, 0o600)
+def state_lock(name="cleanup", *, timeout=30.0):
+    fd = os.open(state_dir() / f"{name}.lock", os.O_CREAT | os.O_RDWR, 0o600)
     try:
-        with _exclusive_lock(fd):
+        with _exclusive_lock(fd, timeout=timeout):
             yield
     finally:
         os.close(fd)
@@ -988,7 +1007,7 @@ def _report_fields(task: dict) -> dict[str, str]:
     try:
         with report_path(task).open(encoding="utf-8", errors="replace") as handle:
             text = handle.read(32768)
-    except (KeyError, OSError):
+    except (CrewError, KeyError, OSError):
         return {}
     fields = {}
     for line in text.splitlines():
@@ -1036,6 +1055,9 @@ def summary(*, hours: int = 24, limit: int = 10) -> str:
             group, label = "Needs attention", phase
             detail = str(task.get("error") or ("Inspect the remaining worktree and retry cleanup."
                          if phase == "cleanup-pending" else "Inspect the worker tab and task report."))[:240]
+        elif phase == "reported" and task.get("kind") == "build" and task.get("review") and task.get("error"):
+            group, label = "Needs attention", "review could not start"
+            detail = str(task["error"])[:240]
         elif fields.get("status", "").lower() in ("fail", "failed", "blocked", "needs-decision"):
             group, label = "Needs attention", f"worker reported {fields['status']}"
         elif phase == "reviewing":
@@ -1629,6 +1651,11 @@ def _tick_task(tid: str, by_name: dict, cfg: dict, *, now: float | None = None) 
 
 def watch(coordinator: str, *, once=False) -> None:
     require_herdr()
+    with state_lock("watcher", timeout=0):
+        _watch(coordinator, once=once)
+
+
+def _watch(coordinator: str, *, once: bool) -> None:
     other = watcher_pid()
     if other and other != os.getpid():
         raise CrewError(f"A watcher is already running (pid {other}).")

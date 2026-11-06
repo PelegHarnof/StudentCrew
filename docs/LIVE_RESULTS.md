@@ -10,8 +10,6 @@ The launched Herdr coordinator passed automatic report-ready wake-up after a
 20.005-second scout delay. The owner confirmed an unfinished draft stayed
 unchanged and unsent. Each of two completed individual scouts produced exactly
 one report-ready notice, and the outbox was empty. Same-session rebinding passed.
-Original diagnostics remain in ignored
-`state/notification-live-qn-1104-14652e/RESULTS.md`.
 
 That run also found two premature no-report alerts and a paired scout that could
 not start in a new shell pane. The runtime now waits for a fresh report, gives
@@ -37,9 +35,9 @@ Herdr coordinator restart test.
   native consent matching, budgets and disconnect/stop handling.
 - **Live AGY usage:** returned Gemini and Claude/GPT weekly and five-hour windows,
   using the structured built-in command without a model turn.
-- **Live Kiro usage:** this account's direct API identity was unavailable; the
-  guarded V2 built-in command returned 1000 included credits, 0 used, resetting
-  December 1. No Kiro model prompt or paid-overage change was made.
+- **Live Kiro usage:** the guarded V2 built-in command returned the included
+  balance and reset date when the direct API identity was unavailable. The
+  check used the CLI's usage command.
 - **Native controller:** directly entered `2+2` in Calculator and observed `4`.
 - **Real AGY through MCP:** entered `7+5` in Calculator and observed `12`. Stream
   records contain successful native `get_app_state`, `press_key` and `type_text`
@@ -58,8 +56,7 @@ Herdr coordinator restart test.
 - **Check-only setup:** Python 3.13.3, Git 2.52.0, Herdr 0.9.5, Codex CLI 0.166.0,
   Kiro CLI 2.33.0 and AGY 1.5.0 passed installed capability probes.
 
-Private live records are retained under ignored `state/runtime-validation/`.
-Fixtures run without accounts or model requests; live checks are separate.
+Fixtures run without accounts or model requests. Live checks are separate.
 
 ## Release preparation — November 4, 2026
 
@@ -72,12 +69,20 @@ license bytes in both source and wheel candidates.
 
 A checksum-verified Gitleaks 8.30.1 scan found no leaks in the then-current 30
 reachable commits or the tracked working-tree export. Both adapted MIT notices
-matched their pinned upstream revisions byte-for-byte. This is a bounded scan
-result, not a guarantee about all personal information in history. The existing
-local planning note was kept unchanged and excluded from tracking and archives.
+matched their pinned upstream revisions byte-for-byte. This scan covers secrets
+that the scanner recognizes. Review Git author metadata separately before publication.
 
 Repository-quality CI repeats these checks on candidate changes. Source/wheel
 building validates packaging; it does not replace a clean-machine setup run.
+
+## Review follow-up — November 6, 2026
+
+On `c84e9b2`, 83 local tests passed with 3 platform-specific skips. An isolated
+Herdr 0.9.5 session with a disposable shell process verified worker shutdown,
+report archiving and worktree removal. Source and wheel checks passed. GitHub
+Actions returned `startup_failure` before creating any jobs for that commit.
+[Automatic run](https://github.com/PelegHarnof/StudentCrew/actions/runs/42173428627) ·
+[Manual retry](https://github.com/PelegHarnof/StudentCrew/actions/runs/42173342165)
 
 ## Platform matrix
 

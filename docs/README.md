@@ -1,6 +1,7 @@
 # Documentation
 
-Start with the [project overview and quick start](../README.md).
+Start with the [project overview and quick start](../README.md) or the
+[mission](../MISSION.md).
 
 | Topic | Guide |
 | --- | --- |

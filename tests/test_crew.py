@@ -108,11 +108,11 @@ def env(tmp_path, monkeypatch):
         "calls": []}))
     crew_home = tmp_path / "crewhome"
     (crew_home / "config").mkdir(parents=True)
-    for folder in ("config", "prompts"):
-        for src in (ROOT / folder).iterdir():
-            dest = crew_home / folder / src.name
-            dest.parent.mkdir(exist_ok=True)
-            shutil.copyfile(src, dest)
+    shutil.copyfile(ROOT / "config/agents.json", crew_home / "config/agents.json")
+    (crew_home / "prompts").mkdir()
+    for kind in ("build", "review", "scout", "test"):
+        path = f"prompts/{kind}.md"
+        shutil.copyfile(ROOT / path, crew_home / path)
     # Existing workflow fixtures exercise Herdr's fake transport. Production now
     # defaults to the separate Codex queue, covered by the queue tests below.
     config_path = crew_home / "config" / "agents.json"
@@ -142,6 +142,20 @@ def env(tmp_path, monkeypatch):
 
 def coordinator_messages(fake):
     return fake.state["agents"]["coordinator"].get("prompts", [])
+
+
+def test_watcher_refuses_second_owner_before_registering(env):
+    crew, _, _ = env
+    registration = crew.state_dir() / "watch.json"
+    with crew.state_lock("watcher", timeout=0):
+        competing = subprocess.run([sys.executable, str(ROOT / "bin/crew.py"), "watch", "--coordinator", "w1:p0", "--once"],
+                                   capture_output=True, text=True, timeout=10)
+        assert competing.returncode == 2
+        assert "already holds this lock" in competing.stderr
+        assert not registration.exists()
+
+    crew.watch("w1:p0", once=True)
+    assert json.loads(registration.read_text()) == {}
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows npm command lookup")
@@ -654,6 +668,53 @@ def test_spawn_preserves_files_behind_repo_links(env, tmp_path, monkeypatch, lin
     assert not fake.calls("agent", "start")
 
 
+@pytest.mark.parametrize("linked_dir", [False, True])
+def test_reports_refuse_linked_worktree_paths(env, tmp_path, linked_dir):
+    crew, fake, repo = env
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    protected = outside / "leak.report.md"
+    protected.write_text("Summary: private marker\n")
+    link = repo / ".crew"
+    if not linked_dir:
+        link.mkdir()
+        link /= protected.name
+    try:
+        link.symlink_to(outside if linked_dir else protected, target_is_directory=linked_dir)
+    except OSError:
+        pytest.skip("Symlink creation unavailable")
+    subprocess.run(["git", "-C", str(repo), "add", "--", ".crew"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "tracked report link"], check=True)
+    with pytest.raises(crew.CrewError, match="recorded as failed"):
+        crew.spawn("leak", "agy", str(repo), "scout", "Look")
+
+    with pytest.raises(crew.CrewError, match="Expected a (local|regular)"):
+        crew.report("leak")
+    task = crew.load("leak")
+    assert not crew.report_is_fresh(task)
+    task["phase"] = "reported"
+    crew.save(task)
+    assert "private marker" not in crew.summary()
+    assert not fake.calls("agent", "start")
+
+
+def test_agy_trust_preserves_settings_symlink(env, tmp_path):
+    crew, _, repo = env
+    target = tmp_path / "dotfiles" / "agy.json"
+    target.parent.mkdir()
+    target.write_text('{"keep": true}\n')
+    link = tmp_path / "settings.json"
+    try:
+        link.symlink_to(target)
+    except OSError:
+        pytest.skip("Symlink creation unavailable")
+
+    assert crew.trust_agy_worktree(repo, settings_path=link)
+    assert link.is_symlink()
+    assert json.loads(target.read_text()) == {"keep": True, "trustedWorkspaces": [str(repo.resolve())]}
+    assert not link.with_suffix(".json.lock").exists()
+
+
 def test_report_and_done(env):
     crew, fake, repo = env
     task = crew.spawn("feat", "agy", str(repo), "build", "Add hello", review=False)
@@ -1061,6 +1122,9 @@ def test_review_start_and_task_exception_diagnostics_retention(env, monkeypatch)
     st = crew.status()
     assert f"error (fail-rev): {long_error}" in st
     assert f"[error: {long_error}]" in st
+    catch_up = crew.summary()
+    assert "Needs attention (1):\n- fail-rev" in catch_up
+    assert "review could not start" in catch_up
 
     # Full diagnostic is preserved in delivered events record
     events = crew.delivered_events()
