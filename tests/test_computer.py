@@ -93,6 +93,32 @@ def test_failed_state_refresh_cannot_authorize_an_action():
         call(b, "click")
 
 
+def test_locked_mac_response_cannot_authorize_an_action():
+    b, native = bridge()
+    call(b)
+    native.result = {"content": [{"type": "text", "text": "The Mac is locked and this Computer Use request "
+                                  "cannot be associated with a ChatGPT thread. Ask the user to unlock the Mac manually before continuing."}]}
+    assert call(b)["isError"] is True
+    with pytest.raises(ValueError, match="get_app_state"):
+        call(b, "click")
+
+
+def test_running_build_is_resolved_when_spotlight_cannot_find_it(tmp_path, monkeypatch):
+    app = tmp_path / "Unindexed Build.app"
+    (app / "Contents").mkdir(parents=True)
+    (app / "Contents/Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "org.example.dev", "CFBundleName": "Dev Build"}))
+    monkeypatch.setattr(computer.sys, "platform", "darwin")
+
+    def run(command, **kwargs):
+        output = json.dumps([str(app)]) if command[0] == "/usr/bin/osascript" else ""
+        return subprocess.CompletedProcess(command, 0, stdout=output)
+
+    monkeypatch.setattr(computer.subprocess, "run", run)
+    resolved = computer.resolve_apps(["org.example.dev"])["org.example.dev"]
+    assert resolved["path"] == str(app.resolve())
+    assert "Dev Build" in resolved["names"]
+
+
 def test_localized_app_name_is_resolved_from_verified_bundle(tmp_path, monkeypatch):
     from types import SimpleNamespace
     app = tmp_path / "DeviceHub.app"
