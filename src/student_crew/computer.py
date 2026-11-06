@@ -105,10 +105,17 @@ def settings(bundle_ids):
     return {"mcpServers": {"studentcrew-computer": {"command": sys.executable, "args": args}}}
 
 
-def workspace(worktree, config):
-    directory = Path(worktree) / ".crew/computer"
-    (directory / ".agents").mkdir(parents=True, exist_ok=True)
-    (directory / ".agents/mcp_config.json").write_text(json.dumps(config), encoding="utf-8")
+def workspace(crew_dir, config):
+    """Create the adapter config inside a verified .crew directory."""
+    directory = crew_dir / "computer"
+    try:
+        directory.mkdir(mode=0o700)
+    except FileExistsError:
+        raise FileExistsError(f"Computer Use needs a fresh directory at {directory}") from None
+    agents = directory / ".agents"
+    agents.mkdir(mode=0o700)
+    with (agents / "mcp_config.json").open("x", encoding="utf-8") as handle:
+        json.dump(config, handle)
     return directory
 
 

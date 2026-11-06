@@ -54,6 +54,9 @@ FAKE_HERDR = textwrap.dedent(r'''
         out({"type": "agent_prompted", "agent": agent})
     if cmd == ["agent", "list"]:
         out({"type": "agent_list", "agents": list(s["agents"].values())})
+    if cmd == ["pane", "process-info"]:
+        pane = args[args.index("--pane") + 1]
+        out({"type": "pane_process_info", "process_info": {"pane_id": pane}})
     if cmd == ["tab", "close"]:
         s.setdefault("closed", []).append(args[2])
         for k in [k for k, a in s["agents"].items() if a["pane_id"].replace("p", "t") == args[2]]:
@@ -232,6 +235,11 @@ def test_queue_binding_is_forwarded_and_rebound_before_dispatch(env, tmp_path, m
     assert not crew.task_file("wrong-session").exists()
     crew.notify("Keep this update")
     before = (crew.state_dir() / "outbox.json").read_bytes()
+    watch_before = (crew.state_dir() / "watch.json").read_bytes()
+    with pytest.raises(crew.CrewError, match="inside the destination coordinator"):
+        crew.rebind("w2:p2")
+    assert (crew.state_dir() / "watch.json").read_bytes() == watch_before
+    assert (crew.state_dir() / "outbox.json").read_bytes() == before
     crew.rebind()
     binding = json.loads((crew.state_dir() / "watch.json").read_text())
     assert binding["coordinator"] == "w1:p0" and binding["wake"]["codex_thread"] == thread
@@ -485,6 +493,101 @@ def test_cleanup_keeps_nonarchived_evidence_until_explicit_discard(env):
     assert not evidence.exists()
 
 
+def test_cleanup_preserves_report_and_evidence_written_during_shutdown(env, monkeypatch):
+    crew, fake, repo = env
+    task = crew.spawn("late-output", "agy", str(repo), "scout", "Look")
+    write_report(task, "Summary: before shutdown\n")
+    evidence = Path(task["report"]).parent / "late-evidence.txt"
+    worker_pid = 1000
+    finishing = False
+    original_herdr = crew.herdr
+
+    def herdr(*args, **kwargs):
+        nonlocal finishing
+        if args[:2] == ("pane", "process-info"):
+            return {"process_info": {"pane_id": task["pane_id"], "foreground_processes": [{"pid": worker_pid}]}}
+        result = original_herdr(*args, **kwargs)
+        if args[:2] == ("tab", "close"):
+            finishing = True
+        return result
+
+    def process_alive(pid):
+        nonlocal finishing
+        assert pid == worker_pid
+        if finishing:
+            write_report(task, "Summary: final output\n")
+            evidence.write_text("saved during shutdown")
+            finishing = False
+            return True
+        return False
+
+    monkeypatch.setattr(crew, "herdr", herdr)
+    monkeypatch.setattr(crew, "process_alive", process_alive)
+    with pytest.raises(crew.CrewError, match="evidence"):
+        crew.done(task["id"])
+    assert evidence.read_text() == "saved during shutdown"
+    assert crew.load(task["id"])["phase"] == "cleanup-pending"
+    assert "final output" in crew.report(task["id"])
+    assert fake.state["closed"] == [task["tab_id"]]
+    evidence.rename(repo.parent / "saved-evidence.txt")
+    crew.done(task["id"])
+    assert "final output" in crew.report(task["id"])
+    assert (repo.parent / "saved-evidence.txt").read_text() == "saved during shutdown"
+    assert fake.state["closed"] == [task["tab_id"]]
+
+
+def test_cleanup_refuses_to_remove_worktree_if_tab_close_fails(env, monkeypatch):
+    crew, _, repo = env
+    task = crew.spawn("close-fails", "agy", str(repo), "scout", "Look")
+    write_report(task)
+    original_herdr = crew.herdr
+
+    def herdr(*args, **kwargs):
+        if args[:2] == ("tab", "close"):
+            raise crew.CrewError("Unable to close the worker tab", "timeout")
+        return original_herdr(*args, **kwargs)
+
+    monkeypatch.setattr(crew, "herdr", herdr)
+    with pytest.raises(crew.CrewError, match="Unable to close"):
+        crew.done(task["id"], force=True)
+    assert Path(task["worktree"]).is_dir()
+    assert Path(task["report"]).exists()
+    assert crew.load(task["id"])["tab_id"] == task["tab_id"]
+
+
+def test_cleanup_retry_waits_for_worker_after_tab_is_gone(env, monkeypatch):
+    from itertools import count
+
+    crew, fake, repo = env
+    task = crew.spawn("lingering", "agy", str(repo), "scout", "Look")
+    original_herdr = crew.herdr
+    worker_pid = 7312
+    running = True
+
+    def herdr(*args, **kwargs):
+        if args[:2] == ("pane", "process-info"):
+            return {"process_info": {"pane_id": args[-1], "foreground_processes": [{"pid": worker_pid}]}}
+        return original_herdr(*args, **kwargs)
+
+    monkeypatch.setattr(crew, "herdr", herdr)
+    monkeypatch.setattr(crew, "process_alive", lambda pid: pid == worker_pid and running)
+    monkeypatch.setattr(crew.time, "monotonic", count(step=6).__next__)
+    for _ in range(2):
+        with pytest.raises(crew.CrewError, match="still running"):
+            crew.done(task["id"], force=True)
+        assert Path(task["worktree"]).is_dir()
+        row = crew.load(task["id"])
+        assert row["tab_id"] is None
+        assert row["cleanup_pids"] == [worker_pid]
+
+    with pytest.raises(crew.CrewError, match="cleanup-pending"):
+        crew.send(task["id"], "Keep working")
+    running = False
+    crew.done(task["id"])
+    assert not Path(task["worktree"]).exists()
+    assert fake.state["closed"] == [task["tab_id"]]
+
+
 def test_computer_test_launch_uses_only_task_local_mcp_workspace(env, monkeypatch):
     from student_crew import computer
     crew, fake, repo = env
@@ -502,6 +605,37 @@ def test_computer_test_launch_uses_only_task_local_mcp_workspace(env, monkeypatc
     assert cfg["mcpServers"]["studentcrew-computer"]["args"][-2:] == ["--allow-app", "com.apple.calculator"]
     assert "get_app_state before each action" in (Path(task["worktree"]) / ".crew/calculator.brief.md").read_text()
     crew.done("calculator")
+
+
+@pytest.mark.parametrize("linked_path", [".crew", ".crew/computer/.agents", ".crew/computer/.agents/mcp_config.json"])
+def test_spawn_preserves_files_behind_repo_links(env, tmp_path, monkeypatch, linked_path):
+    from student_crew import computer
+    crew, fake, repo = env
+    monkeypatch.setattr(computer, "paths", lambda: ("launcher", "client"))
+    monkeypatch.setattr(computer, "resolve_apps", lambda ids: {app: {} for app in ids})
+    outside = tmp_path / "existing"
+    outside.mkdir()
+    link = repo / linked_path
+    link.parent.mkdir(parents=True, exist_ok=True)
+    if linked_path == ".crew":
+        target = outside
+        protected = target / "linked.brief.md"
+    elif link.name == ".agents":
+        target = outside
+        protected = target / "mcp_config.json"
+    else:
+        target = protected = outside / "mcp_config.json"
+    protected.write_text("existing content")
+    try:
+        link.symlink_to(target, target_is_directory=target.is_dir())
+    except OSError:
+        pytest.skip("Symlink creation unavailable")
+    subprocess.run(["git", "-C", str(repo), "add", "--", ".crew"], check=True)
+    subprocess.run(["git", "-C", str(repo), "commit", "-qm", "tracked linked config"], check=True)
+    with pytest.raises(crew.CrewError, match="recorded as failed"):
+        crew.spawn("linked", "agy", str(repo), "test", "Look", computer_apps=["com.apple.calculator"])
+    assert protected.read_text() == "existing content"
+    assert not fake.calls("agent", "start")
 
 
 def test_report_and_done(env):
@@ -560,6 +694,8 @@ def test_summary_distinguishes_review_results_and_preserves_pending_messages(env
     record("missing-review", "reviewed", reviewer="missing-r")
     record("question", "reported", "Status: needs-decision\nSummary: Choose a storage limit\n", kind="scout")
     record("running", "working")
+    record("review-stalled", "reviewing", reviewer="review-stalled-r")
+    record("review-stalled-r", "exited", kind="review", parent="review-stalled")
     record("closed-now", "closed", closed_at=now - 100)
     record("closed-old", "closed", closed_at=now - 100000)
     record("merged-now", "closed", merged={"into": "main", "at": now - 100})
@@ -574,6 +710,9 @@ def test_summary_distinguishes_review_results_and_preserves_pending_messages(env
     assert "missing-review ·" in text and "verdict unavailable" in text
     assert "worker reported needs-decision" in text and "Choose a storage limit" in text
     assert "running ·" in text  # open work remains visible regardless of age
+    assert "review-stalled ·" in text.split("Needs attention", 1)[1].split("\n\n", 1)[0]
+    assert "reviewer exited" in text
+    assert "- review-stalled-r ·" not in text
     assert "closed-now ·" in text and "merged-now ·" in text and "closed-old ·" not in text
     assert "- approved-r ·" not in text and "- fix-needed-r ·" not in text
     assert "1 coordinator update(s) still queued" in text

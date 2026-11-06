@@ -8,7 +8,7 @@ Use the normal optional `crew` shortcut: outside Herdr it opens the StudentCrew 
 
 The launcher starts a dedicated Codex app server on an authenticated `127.0.0.1` connection and connects the interactive UI to it. This keeps Herdr's environment attached to the correct coordinator, rather than borrowing another chat's shared server. A random token is passed through a private temporary file, never stored as plaintext in task records. The launcher stops its server and removes the temporary credentials when its UI exits.
 
-When this coordinator dispatches its first worker, its session ID and local connection are passed to the watcher. `crew rebind` updates both together after a coordinator restart and preserves undelivered notices. A missing or expired binding stops delivery and leaves notices queued for retry; it never switches to terminal typing. A watcher that was already running before this upgrade must be stopped in its `crew:watch` tab, then restarted with `crew rebind`.
+When this coordinator dispatches its first worker, its session ID and local connection are passed to the watcher. After a restart, run `crew rebind` inside the destination coordinator to update both together and preserve undelivered notices. If you specify another pane while using queued delivery, `crew rebind` rejects the request and keeps the current binding. A missing or expired binding leaves notices queued for retry. A watcher that was already running before the queue upgrade must be stopped in its `crew:watch` tab, then restarted with `crew rebind`.
 
 The explicit legacy `wake.mode: herdr` override remains available for compatibility, but it submits terminal input and can interfere with an unfinished draft. It is not the new default.
 

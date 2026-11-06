@@ -27,7 +27,13 @@
 - Reuse of unchanged reports after follow-up prompts.
 - New-pane startup races, with a bounded retry only for an explicit shell
   readiness refusal when no existing agent occupies that pane.
-- Catch-up attention labels for failed or blocked test reports.
+- Catch-up attention labels for failed or blocked test reports and reviews
+  whose worker stopped or needs attention.
+- Queue rebind requires the destination coordinator's own chat connection.
+- Cleanup waits for workers and rechecks evidence before archiving their final
+  reports and removing the worktree.
+- Worker briefs and Computer Use settings use fresh paths so repository files
+  and links cannot redirect or overwrite those writes.
 
 ### Validation
 

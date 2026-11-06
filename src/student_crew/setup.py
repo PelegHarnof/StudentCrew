@@ -307,6 +307,9 @@ def capability_problems(key: str, exe: str, cfg: dict, notes: list[str]) -> list
         text = help_text("tab", "create")
         missing += [f"`herdr tab create` lacks {f}" for f in ("--cwd", "--label", "--no-focus", "--env") if text and not has_flag(text, f)]
         help_text("pane", "run")
+        text = help_text("pane", "process-info")
+        if text and not has_flag(text, "--pane"):
+            missing.append("`herdr pane process-info` lacks --pane")
     elif key == "codex":
         text = help_text()
         missing += [f"`codex --help` lacks {flag}" for flag in ("--remote", "--remote-auth-token-env")
