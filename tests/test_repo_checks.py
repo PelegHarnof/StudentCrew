@@ -23,10 +23,12 @@ def test_markdown_examples_are_not_real_links(tmp_path):
 
 
 def test_source_archive_refuses_private_data_and_missing_runtime():
-    names = check_artifacts.SOURCE_RUNTIME | check_artifacts.NOTICES
+    runtime = {"bin/_python.sh", "bin/crew-watch", "prompts/build.md", "src/student_crew/crew.py"}
+    names = check_artifacts.SOURCE_RUNTIME | check_artifacts.NOTICES | runtime
     assert check_artifacts.check_names(names, names) == []
     assert any("Private/unsafe" in message for message in check_artifacts.check_names(names | {"config/agents.local.json"}, names))
-    assert any("lacks runtime" in message for message in check_artifacts.check_names(names - {"bin/crew"}, names))
+    for name in sorted(runtime | {"MISSION.md"}):
+        assert check_artifacts.check_names(names - {name}, names) == [f"Source archive lacks runtime input: {name}"]
 
 
 def test_wheel_requires_all_notices_and_only_tracked_modules():
@@ -34,5 +36,6 @@ def test_wheel_requires_all_notices_and_only_tracked_modules():
     names = {prefix + notice for notice in check_artifacts.NOTICES} | {"student_crew/crew.py"}
     files = {"src/student_crew/crew.py"}
     assert check_artifacts.check_names(names, files, wheel=True) == []
+    assert check_artifacts.check_names(names - {"student_crew/crew.py"}, files, wheel=True) == ["Wheel lacks runtime input: student_crew/crew.py"]
     assert check_artifacts.check_names(names - {prefix + "third_party/CodexBar-LICENSE"}, files, wheel=True)
     assert check_artifacts.check_names(names | {"personal.py"}, files, wheel=True)

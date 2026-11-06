@@ -34,10 +34,10 @@ The editable install is for development tools. At runtime, the `bin/` launchers 
 
 ## Design boundaries
 
-- Herdr is the runtime and messaging engine.
-- Each worker owns a worktree and writes a durable report.
+- Herdr manages worker sessions and state. The Codex queue delivers coordinator updates.
+- Tasks use Git worktrees and durable reports. A build's reviewer uses its worktree and writes a separate review report.
 - The watcher wakes the coordinator on events; it must not add periodic model check-ins.
-- Every build gets a fresh review, and the user approves the merge. Workers don't push or open PRs; the coordinator pushes only with the user's permission and never force-pushes.
+- Builds get an automatic AGY review by default. The user approves merges, and the coordinator pushes only with the user's permission. Workers leave their changes on local branches.
 - Permission defaults change only by an explicit maintainer decision. The Kiro `--trust-all-tools` default is one such decision; don't extend it to other profiles.
 - Preserve history, uncommitted edits, private local data and existing agent sessions.
 - Keep the student workflow focused: a single coordinator, visible workers,

@@ -12,7 +12,8 @@ before removing the worktree. `crew report <id>` reads those copies after
 cleanup. Each snapshot includes hashes and marks any missing reports.
 
 The default archive limits are **128 MiB total** and **256 KiB per file**. The
-archive holds small text files. Use Git for project changes and save builds,
+archive holds small text files. Worktrees, evidence and AGY trust backups use
+separate storage. Use Git for project changes and save builds,
 images and videos separately. `--force` authorizes discarding uncommitted work
 and extra evidence. Process shutdown, archive limits and symlink checks still
 apply.

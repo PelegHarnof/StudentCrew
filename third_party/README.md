@@ -28,7 +28,9 @@ third-party interoperability layer and is not an official OpenAI integration.
 [firstmate](https://github.com/kunchenguid/firstmate) by Kun Chen inspired the
 single-coordinator/visible-crew design and setup detect/plan/consent flow.
 [no-mistakes](https://github.com/kunchenguid/no-mistakes) informed validation
-practices. These are design influences, separate from the MIT adaptations above.
+practices. [agy-staff](https://github.com/keli-wen/agy-staff) by Keli Wen inspired
+delegating research, implementation and review to Antigravity. These projects
+informed the design.
 
 [Herdr](https://github.com/herdrdev/herdr) is a separately installed Apache-2.0
 terminal runtime; its source is not bundled here. Codex, Kiro CLI and AGY are

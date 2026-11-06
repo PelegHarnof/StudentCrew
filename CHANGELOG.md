@@ -19,6 +19,7 @@
   from Songkeys' bridge. Includes fresh-state checks, budgets and release on
   idle or termination; no Codex model is launched by the adapter.
 - Feature guides, source/license credits and repository release checks.
+- A mission document explaining the student workflow and scope for contributors.
 
 ### Fixed
 
@@ -34,6 +35,10 @@
   reports and removing the worktree.
 - Worker briefs and Computer Use settings use fresh paths so repository files
   and links cannot redirect or overwrite those writes.
+- Report reads refuse linked paths that could point outside the worktree.
+- Concurrent watcher starts share an exclusive lock to prevent duplicate delivery.
+- AGY trust updates preserve symlinked settings. Catch-up flags builds whose
+  automatic review failed to start.
 
 ### Validation
 

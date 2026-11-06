@@ -10,7 +10,8 @@ StudentCrew is a focused coding-agent crew for students, inspired by
 [Kun Chen's firstmate](https://github.com/kunchenguid/firstmate) and powered by
 [Herdr](https://herdr.dev). You talk to Codex; it delegates demanding work to
 Kiro and routine builds, research, reviews and testing to Google Antigravity
-(`agy`). Workers stay visible in their own terminal tabs and Git worktrees.
+(`agy`). Workers stay visible in their own terminal tabs, with a Git worktree
+for each task.
 
 The goal is to spend less time switching CLIs and watching tabs, and make better
 use of the accounts and allowances you already have. Student offers are optional;
@@ -18,6 +19,8 @@ any eligible account with access to the configured tools can use the workflow.
 StudentCrew is MIT-licensed and has no third-party runtime Python dependencies.
 Provider accounts, access, usage charges and terms remain separate. See
 [student access](docs/STUDENT_OFFERS.md).
+
+Read the [mission](MISSION.md) for the principles that guide the project’s scope.
 
 **Early preview:** run from a source checkout. macOS has live workflow evidence;
 Linux and native Windows have automated fixture coverage. Native Mac Computer
@@ -155,6 +158,8 @@ provider login and spends no model allowance. Live checks are separate.
   for the single coordinator and visible crew, plus the setup detect/plan/consent
   approach. [no-mistakes](https://github.com/kunchenguid/no-mistakes) informed the
   validation workflow. StudentCrew is an independent, narrower implementation.
+- **Keli Wen — [agy-staff](https://github.com/keli-wen/agy-staff):** inspiration
+  for delegating research, implementation and review to Antigravity.
 - **[Herdr](https://github.com/herdrdev/herdr) and its contributors:** the terminal
   runtime, agent detection, lifecycle state and messaging that StudentCrew uses.
 - **Peter Steinberger and the [CodexBar](https://github.com/steipete/CodexBar)
