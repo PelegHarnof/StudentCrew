@@ -18,10 +18,9 @@ def usage(root):
     return sum(path.stat().st_size for path in Path(root).rglob("*") if path.is_file() and not path.is_symlink())
 
 
-def preserve(tasks, root, *, max_bytes=128 * 1024 * 1024, max_file_bytes=256 * 1024):
-    """Called under the crew mutation lock. Refuse cleanup if anything won't fit."""
+def preserve(tasks, root, *, max_bytes=128 * 1024 * 1024, max_file_bytes=256 * 1024, check_only=False):
+    """Check capacity under the mutation lock and optionally write the snapshot."""
     root = Path(root)
-    root.mkdir(parents=True, exist_ok=True, mode=0o700)
     pending, saved = {}, {}
     for task in tasks:
         old = task.get("archive")
@@ -36,9 +35,12 @@ def preserve(tasks, root, *, max_bytes=128 * 1024 * 1024, max_file_bytes=256 * 1
                 raise ArchiveError(f"Refusing linked archive source {source}; worktree kept")
             if not source.exists():
                 continue
+            if not source.is_file():
+                raise ArchiveError(f"{source.name} is not a regular file; worktree kept")
             if source.stat().st_size > max_file_bytes:
                 raise ArchiveError(f"{source.name} exceeds archive per-file limit; worktree kept")
-            data = source.read_bytes()
+            with source.open("rb") as handle:
+                data = handle.read(max_file_bytes + 1)
             if len(data) > max_file_bytes or b"\x00" in data:
                 raise ArchiveError(f"{source.name} is oversized or binary; worktree kept")
             try:
@@ -56,6 +58,9 @@ def preserve(tasks, root, *, max_bytes=128 * 1024 * 1024, max_file_bytes=256 * 1
         pending[task["id"]] = files
     if usage(root) + sum(len(data) for files in pending.values() for data in files.values()) > max_bytes:
         raise ArchiveError("Archive budget reached; cleanup cancelled and worktree kept. Move archives to another disk or raise archive.max_bytes.")
+    if check_only:
+        return saved
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
     for tid, files in pending.items():
         temporary = Path(tempfile.mkdtemp(prefix=f".{tid}-", dir=root))
         try:

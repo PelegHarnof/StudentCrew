@@ -1,30 +1,33 @@
 # What cleanup keeps
 
-`crew done <id>` saves each worker's brief and report, including its reviewer's,
-before closing tabs or removing the worktree. `crew report <id>` falls back to
-those copies after cleanup. Each immutable snapshot includes hashes and a
-manifest that marks missing reports; missing text never becomes an implied pass.
+Cleanup is optional. Use `crew done <id>` once you're finished with a task and
+want to close its tabs and reclaim the worktree's disk space. Commit or merge
+changes you want to keep and save any screenshots or other evidence first.
+Keep the worktree while you're still inspecting or rerunning the task.
 
-Defaults: **128 MiB total**, **256 KiB per file**. Only small brief/report text is
-copied. Entire projects, dependency folders, builds, images and videos are not
-archived. Extra `.crew` evidence stops normal cleanup until it is moved to lasting
-storage; `--force` explicitly discards that extra material. Even `--force` does
-not bypass the report archive's capacity or symlink checks.
+`crew done <id>` checks for uncommitted work, extra `.crew` evidence and archive
+space before closing worker and reviewer tabs. It waits for the worker processes
+it observed, checks the worktree again, and archives the final briefs and reports
+before removing the worktree. `crew report <id>` reads those copies after
+cleanup. Each snapshot includes hashes and marks any missing reports.
 
-At the storage cap, cleanup stops and leaves the original worktree and tabs in
-place. There is no automatic pruning. Move older archive folders to another disk
-or explicitly increase the budget, then retry. Archive paths are recorded in task
-JSON; to keep old reports available through `crew report`, retain those paths or
-restore the folders there. `crew archives` reports usage.
+The default archive limits are **128 MiB total** and **256 KiB per file**. The
+archive holds small text files. Use Git for project changes and save builds,
+images and videos separately. `--force` authorizes discarding uncommitted work
+and extra evidence. Process shutdown, archive limits and symlink checks still
+apply.
 
-Personal limits go in ignored `config/agents.local.json`, for example:
+If shutdown fails or new evidence appears while the worker is stopping,
+StudentCrew keeps the worktree. Some tabs may already have closed. Inspect the
+files and retry cleanup when ready. If the archive is full, move older snapshots
+to another disk or increase the limit before retrying. StudentCrew keeps old
+snapshots until you move or remove them. Restore moved snapshots to their original
+paths to read them through `crew report`. `crew archives` reports usage.
+
+Set personal limits in ignored `config/agents.local.json`.
 
 ```json
 {
   "archive": {"max_bytes": 67108864, "max_file_bytes": 262144}
 }
 ```
-
-This preserves the small account of what a worker did. It is not a backup of
-ignored project data, a chat transcript archive or a substitute for Git. Existing
-worktrees and old research are not moved or deleted by this feature.

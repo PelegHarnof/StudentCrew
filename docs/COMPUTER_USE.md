@@ -36,6 +36,8 @@ apps involved in a test. Computer Use is attached only to AGY `test` tasks.
 
 The native MCP configuration lives inside `.crew/computer/.agents/` in that
 worker's worktree. AGY receives this as an extra workspace using `--add-dir`.
+StudentCrew creates a fresh `.crew/computer` directory and stops dispatch if
+that path already exists or `.crew` redirects outside the worktree.
 This uses [AGY's workspace MCP discovery](https://antigravity.google/docs/settings?tab=cli#other-configuration-files).
 Global MCP configuration and global approval defaults are not edited. Existing
 AGY MCP servers may also load; this bridge governs only its own tools.

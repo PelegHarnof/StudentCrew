@@ -43,20 +43,18 @@ For native app tests, add `--computer-app <bundle-id>` to an AGY `test` dispatch
 Repeat it for each authorized app. [Computer Use](COMPUTER_USE.md) explains
 requirements, unattended permissions and example flows.
 
-Only after the owner approves:
+Merge after the owner approves.
 
 ```sh
 ./bin/crew merge login-fix
-./bin/crew done login-fix
 ```
 
-`merge` checks the recorded target and project cleanliness. `done` preserves small
-briefs/reports before closing tabs and removing the worktree; nonempty branches
-are kept by default. Extra evidence blocks normal cleanup. `--force` explicitly
-discards uncommitted work and extra evidence; it does not bypass the archive cap.
-See [preservation](PRESERVATION.md) before using it.
+`merge` checks the recorded target and project cleanliness. When you're finished
+with the task, optionally run `./bin/crew done login-fix`. It stops the workers,
+saves their final briefs and reports, then removes the worktree. Branches with
+commits are kept by default. Save extra evidence before cleanup. [Preservation and cleanup](PRESERVATION.md).
 
-The watcher starts on dispatch. `crew rebind` deliberately points it at the
-current launched coordinator after a restart, preserving pending notices.
+The watcher starts on dispatch. Run `crew rebind` inside the coordinator that
+should receive pending notices after a restart.
 `crew watch` and `crew computer serve` are service commands used by the runtime;
 they are not needed for normal conversation. See [notifications](NOTIFICATIONS.md).
