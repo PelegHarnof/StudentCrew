@@ -1,0 +1,18 @@
+include AGENTS.md CHANGELOG.md CONTRIBUTING.md MISSION.md SECURITY.md
+include .gitattributes .gitignore
+include bin/_pycheck.py bin/_python.cmd bin/_python.sh
+include bin/coordinator bin/coordinator.cmd bin/coordinator.py
+include bin/crew bin/crew-watch bin/crew-watch.cmd bin/crew.cmd bin/crew.py
+include bin/install-alias bin/install-alias.ps1 bin/install-alias.py
+include bin/launch bin/launch.ps1
+include bin/live-check bin/live-check.cmd bin/live-check.py
+include bin/setup bin/setup.cmd bin/setup.ps1 bin/setup.py
+include config/agents.json config/routes.md
+include prompts/build.md prompts/review.md prompts/scout.md prompts/test.md
+include docs/README.md docs/SETUP.md docs/SHORTCUT.md docs/CONFIGURATION.md docs/CLI.md
+include docs/COORDINATOR.md docs/AGY_TRUST.md docs/COMPUTER_USE.md
+include docs/NOTIFICATIONS.md docs/PRESERVATION.md docs/QUOTAS.md
+include docs/LIVE_RESULTS.md docs/PORTABILITY.md docs/STUDENT_OFFERS.md docs/RELEASING.md
+include tools/check_repo.py tools/check_artifacts.py
+include third_party/README.md third_party/CodexBar-LICENSE third_party/claude-codex-computer-use-LICENSE
+global-exclude *.py[cod] .DS_Store

@@ -21,8 +21,12 @@ import sys
 import tempfile
 import time
 import traceback
+from urllib.parse import urlsplit
+from uuid import UUID
 
 from . import __version__
+from .coordinator import codex_command
+from . import archive, quota
 
 WINDOWS = os.name == "nt"
 if WINDOWS:
@@ -34,11 +38,13 @@ ROOT = Path(__file__).resolve().parents[2]
 ID_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,23}")
 PANE_RE = re.compile(r"[A-Za-z0-9:._-]{1,128}")
 KINDS = ("build", "scout", "review", "test")
-ACTIVE = ("starting", "working", "blocked", "no-report")
+ACTIVE = ("starting", "working", "blocked", "waiting-report", "no-report")
+ATTENTION_PHASES = {"blocked", "failed", "no-report", "exited", "cleanup-pending"}
 WAKE_MODES = ("herdr", "codex-queue")
 # Environment that the watcher tab must share with the coordinator (Herdr panes
 # inherit the Herdr server's environment, not the caller's).
-FORWARDED_ENV = ("CREW_HOME", "CREW_WORKTREES", "CREW_HERDR", "AGY_SETTINGS_PATH")
+FORWARDED_ENV = ("CREW_HOME", "CREW_WORKTREES", "CREW_HERDR", "AGY_SETTINGS_PATH", "CODEX_HOME",
+                 "CREW_CODEX_REMOTE", "CREW_CODEX_TOKEN_FILE")
 
 
 class CrewError(Exception):
@@ -67,12 +73,16 @@ def _replace(src: Path, dst: Path) -> None:
 def _exclusive_lock(fd: int, timeout: float = 30.0):
     """Hold an exclusive lock on an open lockfile descriptor.
 
-    POSIX uses flock (blocking, as before). Windows locks one byte at offset 0 with
-    msvcrt (a valid region even for an empty file), polls for at most `timeout`
-    seconds, and only unlocks a lock it actually acquired.
+    POSIX uses blocking flock unless `timeout` is zero. Windows locks one byte at
+    offset 0 with msvcrt and waits up to `timeout` seconds. A zero timeout refuses
+    a competing owner immediately on either platform.
     """
     if not WINDOWS:
-        fcntl.flock(fd, fcntl.LOCK_EX)
+        flags = fcntl.LOCK_EX | (fcntl.LOCK_NB if timeout == 0 else 0)
+        try:
+            fcntl.flock(fd, flags)
+        except BlockingIOError:
+            raise CrewError("Another StudentCrew process already holds this lock.") from None
         try:
             yield
         finally:
@@ -85,6 +95,8 @@ def _exclusive_lock(fd: int, timeout: float = 30.0):
             msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
             break
         except OSError:
+            if timeout == 0:
+                raise CrewError("Another StudentCrew process already holds this lock.") from None
             if time.monotonic() >= deadline:
                 raise CrewError(f"Timed out after {timeout:.0f}s waiting for another StudentCrew process to release its lock.")
             time.sleep(0.1)
@@ -266,6 +278,11 @@ def trust_agy_worktree(worktree: Path | str, *, settings_path: Path | str | None
         raise CrewError("Worktree path cannot be empty.")
 
     target_path = Path(settings_path) if settings_path is not None else agy_settings_path()
+    try:
+        # Lock and replace the settings file itself, leaving any configured link intact.
+        target_path = target_path.resolve(strict=target_path.is_symlink())
+    except (OSError, RuntimeError) as error:
+        raise CrewError(f"Failed resolving AGY settings at {target_path}: {error}") from error
     try:
         target_path.parent.mkdir(parents=True, exist_ok=True)
     except OSError as error:
@@ -457,13 +474,19 @@ def exclude_crew_dir(repo: Path) -> None:
             handle.write(("" if not lines or lines[-1] == "" else "\n") + "/.crew/\n")
 
 
-def close_tab(tab_id) -> None:
+def close_tab(tab_id, *, required=False) -> None:
     if not tab_id:
         return
     try:
         herdr("tab", "close", tab_id)
-    except CrewError:
-        pass  # already closed by the user
+    except CrewError as error:
+        if required and error.code != "tab_not_found":
+            raise
+
+
+def require_local_crew_dir(directory: Path) -> None:
+    if directory.is_symlink() or directory.resolve() != directory.parent.resolve() / directory.name:
+        raise CrewError(f"Expected a local .crew directory in {directory.parent}")
 
 
 # ---------------------------------------------------------------- briefs
@@ -599,9 +622,46 @@ def worker_name_and_label(tid: str, agent: str, kind: str, parent: dict | None =
     return name, name
 
 
-def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None, parent=None, autowatch=True):
+def start_worker(task: dict, profile: dict) -> dict:
+    """Retry only a newly-created pane's shell-readiness refusal, never a live agent."""
+    deadline = time.monotonic() + 5
+    while True:
+        try:
+            return herdr("agent", "start", task["name"], "--kind", profile["kind"], "--pane", task["pane_id"],
+                         "--timeout", str(profile.get("start_timeout_ms", 60000)), "--", *profile.get("args", []),
+                         timeout=profile.get("start_timeout_ms", 60000) / 1000 + 10)
+        except CrewError as error:
+            if "not an available shell" not in str(error) or time.monotonic() >= deadline:
+                raise
+            agents = herdr("agent", "list").get("agents", [])
+            occupied = [a for a in agents if a.get("pane_id") == task["pane_id"] or a.get("name") == task["name"]]
+            if occupied:
+                # An ambiguous launch is not permission to start a second agent.
+                raise CrewError(f"Worker startup is ambiguous in {task['pane_id']}; existing agent left untouched.") from error
+            time.sleep(0.25)
+
+
+def report_is_fresh(task: dict) -> bool:
+    try:
+        stamp = current_report_path(task).stat().st_mtime_ns
+    except (CrewError, KeyError, OSError):
+        return False
+    if "report_before" in task:
+        return stamp != task["report_before"]
+    return stamp / 1_000_000_000 >= (task.get("prompted_at") or 0) - 1
+
+
+def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None, parent=None, autowatch=True, computer_apps=()):
     require_herdr()
     cfg = config()
+    if autowatch and cfg.get("wake", {}).get("mode", "codex-queue") == "codex-queue":
+        wake = coordinator_wake(cfg)  # reject an unbound coordinator before creating work
+        if watcher_pid():
+            watched = _state("watch.json", {})
+            if "wake" not in watched:
+                raise CrewError("The running watcher predates queued delivery. Stop its crew:watch tab, then run `crew rebind`.")
+            if any(watched["wake"].get(key) != wake.get(key) for key in ("codex_thread", "codex_remote")):
+                raise CrewError("The watcher targets another Codex session. If this is the new coordinator, run `crew rebind` first.")
     if not ID_RE.fullmatch(tid):
         raise CrewError("Task id: lowercase letters, digits, dashes; max 24 chars (e.g. login-fix).")
     if agent not in cfg["agents"]:
@@ -612,6 +672,19 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
         raise CrewError(f"Task {tid} already exists. Task ids are permanent (also after `crew done`); pick a new id.")
     if not text.strip():
         raise CrewError("The task description is empty.")
+    profile = dict(cfg["agents"][agent])
+    computer_settings = None
+    if computer_apps:
+        from . import computer
+        if profile.get("kind") != "agy" or kind != "test":
+            raise CrewError("Computer Use is available for AGY test tasks only.")
+        computer_settings = computer.settings(computer_apps)
+    quota_result = None
+    provider = profile.get("kind")
+    if cfg.get("quota", {}).get("check_before_spawn", True) and provider in ("agy", "kiro"):
+        quota_result = quota.read(provider, state_dir(), ttl=cfg.get("quota", {}).get("cache_seconds", 60))
+        if quota.exhausted(quota_result, profile.get("quota_group")):
+            raise CrewError(f"{agent} has exhausted its known included allowance. No worker was started; choose another profile explicitly.\n" + quota.describe(quota_result))
 
     if parent:  # a reviewer shares the builder's worktree read-only
         repo, worktree, branch, base_sha = (Path(parent["repo"]), Path(parent["worktree"]),
@@ -638,38 +711,55 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
             "report": str(report), "name": name, "tab_label": tab_label, "review": bool(review),
             "parent": parent["id"] if parent else None, "reviewer": None, "phase": "starting",
             "created": time.time(), "prompted_at": None, "prev": None, "seq": None, "notified": None,
-            "tab_id": None, "pane_id": None}
+            "tab_id": None, "pane_id": None, "starter_pid": os.getpid()}
+    if quota_result:
+        task["quota"] = quota_result
+    if computer_apps:
+        task["computer_apps"] = list(computer_apps)
     if not parent or "target_branch" in parent:  # a pre-upgrade builder's reviewer stays "unknown"
         task["target_branch"] = target_branch
     save(task)  # from here on `crew done <id>` can clean up whatever was created
 
     try:
-        exclude_crew_dir(repo)
+        require_local_crew_dir(crew_dir)
         crew_dir.mkdir(exist_ok=True)
+        evidence = crew_dir / f"{tid}-evidence"
+        for output in (report, evidence):
+            if output.exists() or output.is_symlink():
+                raise CrewError(f"Task output path already exists at {output}")
+        exclude_crew_dir(repo)
         values = {"ID": tid, "KIND": kind, "TASK": text.strip(), "WORKTREE": worktree, "BRANCH": branch,
-                  "BASE": base_sha, "REPORT": report, "EVIDENCE": crew_dir / f"{tid}-evidence",
+                  "BASE": base_sha, "REPORT": report, "EVIDENCE": evidence,
                   "PARENT_ID": parent["id"] if parent else "", "PARENT_REPORT": parent["report"] if parent else ""}
-        (crew_dir / f"{tid}.brief.md").write_text(render(kind, values), encoding="utf-8")
+        brief = render(kind, values)
+        if computer_apps:
+            brief += ("\n## Native Computer Use\nUse the studentcrew-computer MCP tools for these apps only: "
+                      + ", ".join(computer_apps) + ". Read get_app_state before each action and verify the result afterward. "
+                      "Stop on an app stop request or permission error. Do not change privacy/security settings. "
+                      "Test only the flows in this brief. Record exact steps and outcomes, including anything blocked.\n")
+            computer_workspace = computer.workspace(crew_dir, computer_settings)
+            profile["args"] = [*profile.get("args", []), "--add-dir", str(computer_workspace)]
+        with (crew_dir / f"{tid}.brief.md").open("x", encoding="utf-8") as handle:
+            handle.write(brief)
         tab = herdr("tab", "create", "--cwd", str(worktree), "--label", task["tab_label"], "--no-focus")
         task["tab_id"] = tab["tab"]["tab_id"]
         task["pane_id"] = tab["root_pane"]["pane_id"]
         save(task)
     except (CrewError, OSError, KeyError, TypeError) as error:
+        task.pop("starter_pid", None)
         task.update(phase="failed", error=f"setup failed before the agent started: {error}")
         save(task)
-        raise CrewError(f"{error}\n{tid} was recorded as failed; `crew done {tid}` removes its worktree and tab.") from error
+        raise CrewError(f"{error}\n{tid} was recorded as failed. Inspect the worktree before running `crew done {tid}`.") from error
 
-    profile = cfg["agents"][agent]
     try:
         if profile.get("kind") == "agy" and cfg.get("trust_agy_worktrees", True):
             try:
                 trust_agy_worktree(worktree)
             except OSError as error:
                 raise CrewError(f"Failed to register AGY trust for {worktree}: {error}")
-        started = herdr("agent", "start", task["name"], "--kind", profile["kind"], "--pane", task["pane_id"],
-                        "--timeout", str(profile.get("start_timeout_ms", 60000)), "--", *profile.get("args", []),
-                        timeout=profile.get("start_timeout_ms", 60000) / 1000 + 10)
+        started = start_worker(task, profile)
     except CrewError as error:
+        task.pop("starter_pid", None)
         task["phase"] = "blocked" if error.code == "agent_not_ready" else "failed"
         task["error"] = str(error)
         save(task)
@@ -679,26 +769,37 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
             ensure_watcher()
         return task  # startup dialog (trust/sign-in); the watcher will report it
     task["seq"] = (started.get("agent") or {}).get("completion_seq")
-    prompt(task, kickoff(task))
+    task.pop("starter_pid", None)
+    try:
+        prompt(task, kickoff(task))
+    except (CrewError, OSError) as error:
+        task.update(phase="failed", error=f"Could not deliver the initial brief: {error}")
+        save(task)
+        raise
     if autowatch:
         ensure_watcher()
     return task
 
 
 def prompt(task: dict, text: str) -> None:
+    if task["phase"] in ("closed", "cleanup-pending"):
+        raise CrewError(f"{task['id']} is {task['phase']}.")
+    try:
+        task["report_before"] = current_report_path(task).stat().st_mtime_ns
+    except FileNotFoundError:
+        task["report_before"] = None
     herdr("agent", "prompt", task.get("name") or f"crew-{task['id']}", text)
     # "prompted" is not "working": the agent may still look idle for a moment after submission.
-    task.update(phase="working", prompted_at=time.time(), prev="prompted", notified=None)
+    task.update(phase="working", prompted_at=time.time(), prev="prompted", notified=None, report_wait_started=None)
     save(task)
 
 
 def send(tid: str, text: str) -> dict:
     require_herdr()
-    task = load(tid)
-    if task["phase"] == "closed":
-        raise CrewError(f"{tid} is closed.")
-    prompt(task, text)
-    return task
+    with state_lock():
+        task = load(tid)
+        prompt(task, text)
+        return task
 
 
 def report(tid: str) -> str:
@@ -709,11 +810,11 @@ def report(tid: str) -> str:
         out.append(f"merged into {task['merged']['into']} at {task['merged']['head'][:12]}")
     if task.get("error"):
         out.append(f"error: {task['error']}")
-    out.append(_read_or(task["report"], "(no report yet)"))
+    out.append(_read_or(report_path(task), "(no report yet)"))
     if task.get("reviewer"):
         reviewer = load(task["reviewer"])
         out += [f"\n# review {reviewer['id']} · {reviewer['agent']} · {reviewer['phase']}",
-                _read_or(reviewer["report"], "(no review yet)")]
+                _read_or(report_path(reviewer), "(no review yet)")]
     if task["kind"] == "build" and Path(task["worktree"]).is_dir():
         stat = git(task["worktree"], "diff", "--stat", f"{task['base']}..HEAD", check=False)
         dirty = git(task["worktree"], "status", "--porcelain", check=False)
@@ -734,19 +835,112 @@ def _read_or(path, fallback: str) -> str:
         return fallback
 
 
+def current_report_path(task: dict) -> Path:
+    current = Path(task["report"])
+    require_local_crew_dir(current.parent)
+    if current.is_symlink() or (current.exists() and not current.is_file()):
+        raise CrewError(f"Expected a regular report file at {current}")
+    return current
+
+
+def report_path(task: dict) -> Path:
+    current = current_report_path(task)
+    if current.is_file() or not task.get("archive"):
+        return current
+    return Path(task["archive"]) / f"{task['id']}.report.md"
+
+
+@contextmanager
+def state_lock(name="cleanup", *, timeout=30.0):
+    fd = os.open(state_dir() / f"{name}.lock", os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        with _exclusive_lock(fd, timeout=timeout):
+            yield
+    finally:
+        os.close(fd)
+
+
 def done(tid: str, *, force=False, delete_branch=False) -> str:
-    task = load(tid)
-    reviewers = [t for t in all_tasks() if t.get("parent") == tid]
+    with state_lock():
+        return _done(tid, force=force, delete_branch=delete_branch)
+
+
+def _check_cleanup_inputs(task: dict, rows: list[dict], *, force: bool) -> None:
     if task["owns_worktree"] and Path(task["worktree"]).is_dir():
         dirty = git(task["worktree"], "status", "--porcelain")
         if dirty and not force:
-            raise CrewError(f"{tid} has uncommitted changes in {task['worktree']}. Commit them, or use --force to discard.")
-    for row in [task, *reviewers]:
-        close_tab(row.get("tab_id"))
-        row["phase"] = "closed"
-        save(row)
+            raise CrewError(f"{task['id']} has uncommitted changes in {task['worktree']}. Commit them, or use --force to discard.")
+        crew_dir = Path(task["worktree"]) / ".crew"
+        require_local_crew_dir(crew_dir)
+        known = {f"{row['id']}.{suffix}" for row in rows for suffix in ("brief.md", "report.md", "settings.json")}
+        if task.get("computer_apps"):
+            known.add("computer/.agents/mcp_config.json")
+        other = [p for p in crew_dir.rglob("*") if (p.is_file() or p.is_symlink()) and p.relative_to(crew_dir).as_posix() not in known]
+        if other and not force:
+            raise CrewError("Task evidence or extra .crew files are not covered by the text archive. Move them to permanent storage before cleanup, or use --force to discard them. Worktree kept.")
+
+
+def _stop_for_cleanup(task: dict) -> None:
+    tab = task.get("tab_id")
+    pids = set(task.get("cleanup_pids", []))
+    if task["phase"] == "closed" and not pids and (not tab or not Path(task["worktree"]).is_dir()):
+        return
+    if tab and task.get("pane_id"):
+        try:
+            result = herdr("pane", "process-info", "--pane", task["pane_id"])
+        except CrewError as error:
+            if error.code != "pane_not_found":
+                raise
+        else:
+            info = result.get("process_info")
+            if not isinstance(info, dict) or info.get("pane_id") != task["pane_id"]:
+                raise CrewError(f"Could not verify the worker pane for {task['id']}. Worktree kept.")
+            candidates = [info.get("shell_pid")]
+            candidates += [process.get("pid") for process in info.get("foreground_processes", [])]
+            pids.update(pid for pid in candidates if type(pid) is int and pid > 0)
+    task.update(phase="cleanup-pending", cleanup_pids=sorted(pids))
+    save(task)
+    close_tab(tab, required=True)
+    task["tab_id"] = None
+    save(task)
+    deadline = time.monotonic() + 5
+    while any(process_alive(pid) for pid in pids):
+        if time.monotonic() >= deadline:
+            raise CrewError(f"A worker process for {task['id']} is still running. Worktree kept. Retry cleanup after it exits.")
+        time.sleep(0.05)
+    task.pop("cleanup_pids", None)
+    save(task)
+
+
+def _done(tid: str, *, force=False, delete_branch=False) -> str:
+    task = load(tid)
+    rows = [task, *(t for t in all_tasks() if t.get("parent") == tid)]
+    for row in rows:
+        pid = row.get("starter_pid")
+        if row["phase"] == "starting" and type(pid) is int and pid > 0 and process_alive(pid):
+            raise CrewError(f"A worker for {tid} is still starting. Retry cleanup after startup finishes.")
+    settings = config().get("archive", {})
+    archive_options = {"max_bytes": settings.get("max_bytes", 128 * 1024 * 1024),
+                       "max_file_bytes": settings.get("max_file_bytes", 256 * 1024)}
+    root = state_dir() / "archives"
+    try:
+        _check_cleanup_inputs(task, rows, force=force)
+        archive.preserve(rows, root, check_only=True, **archive_options)
+        for row in rows:
+            _stop_for_cleanup(row)
+        _check_cleanup_inputs(task, rows, force=force)
+        snapshots = archive.preserve(rows, root, **archive_options)
+    except archive.ArchiveError as error:
+        raise CrewError(str(error)) from error
+    for row in rows:
+        row["archive"] = snapshots[row["id"]]
+        save(row)  # record the durable copy before removing the worktree
     if task["owns_worktree"] and Path(task["worktree"]).is_dir():
         remove_worktree(task, force)
+    for row in rows:
+        row["phase"] = "closed"
+        row.setdefault("closed_at", time.time())
+        save(row)
     if not task["owns_worktree"]:
         return f"{tid} closed."
     unused = git(task["repo"], "rev-list", "--count", f"{task['base']}..{task['branch']}", check=False) == "0"
@@ -805,6 +999,113 @@ def status() -> str:
             evt = ev.get("event") or "notice"
             diag = f" [error: {ev['error']}]" if ev.get("error") else ""
             lines.append(f"  {t_str} {tid} ({evt}): {ev.get('text', '')}{diag}".strip())
+    return "\n".join(lines)
+
+
+def _report_fields(task: dict) -> dict[str, str]:
+    """Read a bounded report excerpt; missing reports never imply success."""
+    try:
+        with report_path(task).open(encoding="utf-8", errors="replace") as handle:
+            text = handle.read(32768)
+    except (CrewError, KeyError, OSError):
+        return {}
+    fields = {}
+    for line in text.splitlines():
+        key, sep, value = line.partition(":")
+        key = key.strip().lower()
+        if sep and key in ("status", "summary", "verdict") and key not in fields:
+            fields[key] = value.strip()[:240]
+    return fields
+
+
+def summary(*, hours: int = 24, limit: int = 10) -> str:
+    """Catch up from recorded state, without prompting agents or consuming notices."""
+    if hours < 1 or limit < 1:
+        raise CrewError("Summary --hours and --limit must be positive integers.")
+    cutoff = time.time() - hours * 3600
+    tasks, bad = _scan_tasks()
+    by_id = {task["id"]: task for task in tasks}
+    events = _state("events.json", [])
+    event_times = {}
+    for event in events:
+        stamp = event.get("time", 0)
+        if isinstance(stamp, (int, float)):
+            tid = event.get("id")
+            event_times[tid] = max(event_times.get(tid, 0), stamp)
+    groups = {name: [] for name in (
+        "Needs attention", "Awaiting your merge approval", "Reports ready",
+        "In progress", "Recently merged", "Recently closed")}
+    for task in tasks:
+        if task.get("parent") or task.get("kind") == "review":
+            continue  # show a review with its builder, not as another task
+        phase = task.get("phase", "unknown")
+        merged = task.get("merged") or {}
+        stamps = [task.get(key, 0) for key in ("created", "reported_at", "reviewed_at", "closed_at")]
+        stamps += [merged.get("at", 0), event_times.get(task["id"], 0)]
+        recent = max(value for value in stamps if isinstance(value, (int, float)))
+        if (merged or phase == "closed") and recent < cutoff:
+            continue
+        fields = _report_fields(task) if phase in ("reported", "reviewed", "closed") or merged else {}
+        detail = ""
+        if merged:
+            group, label = "Recently merged", f"merged into {merged.get('into', '?')}"
+        elif phase == "closed":
+            group, label = "Recently closed", "closed; no merge recorded"
+        elif phase in ATTENTION_PHASES:
+            group, label = "Needs attention", phase
+            detail = str(task.get("error") or ("Inspect the remaining worktree and retry cleanup."
+                         if phase == "cleanup-pending" else "Inspect the worker tab and task report."))[:240]
+        elif phase == "reported" and task.get("kind") == "build" and task.get("review") and task.get("error"):
+            group, label = "Needs attention", "review could not start"
+            detail = str(task["error"])[:240]
+        elif fields.get("status", "").lower() in ("fail", "failed", "blocked", "needs-decision"):
+            group, label = "Needs attention", f"worker reported {fields['status']}"
+        elif phase == "reviewing":
+            review = by_id.get(task.get("reviewer"))
+            if review is None:
+                group, label = "Needs attention", "review record unavailable"
+            elif review.get("phase") in ATTENTION_PHASES or review.get("phase") == "closed":
+                group, label = "Needs attention", f"reviewer {review['phase']}"
+                detail = str(review.get("error") or f"Inspect the reviewer report and tab for {review['id']}.")[:240]
+            else:
+                group, label = "In progress", phase
+        elif phase == "reviewed":
+            review = by_id.get(task.get("reviewer"), {})
+            verdict = _report_fields(review).get("verdict", "").lower()
+            if verdict == "approve":
+                group, label = "Awaiting your merge approval", "review approved; not merged"
+            elif verdict in ("changes-needed", "needs-decision"):
+                group, label = "Needs attention", f"review: {verdict}"
+            else:
+                group, label = "Reports ready", "review finished; verdict unavailable"
+        elif phase == "reported":
+            group, label = "Reports ready", "worker report ready"
+        else:
+            group, label = "In progress", phase
+        detail = detail or fields.get("summary", "")
+        project = where(task) if task.get("repo") else "project unknown"
+        line = f"- {task['id']} · {project}: {label}"
+        if detail:
+            line += f"\n  {detail}"
+        if phase != "closed" or task.get("archive"):
+            line += f"\n  Details: crew report {task['id']}"
+        groups[group].append((recent, line))
+    lines = [f"StudentCrew catch-up · recent activity: past {hours} hours",
+             "All open tasks are included. This reads recorded state; it does not check live agents."]
+    for name, rows in groups.items():
+        if rows:
+            lines += ["", f"{name} ({len(rows)}):"]
+            lines += [line for _, line in sorted(rows, reverse=True)[:limit]]
+            if len(rows) > limit:
+                lines.append(f"  {len(rows) - limit} more; increase --limit to show them.")
+    if not any(groups.values()):
+        lines += ["", "No open tasks or recent recorded completions."]
+    pending = len(_state("outbox.json", []))
+    if pending:
+        lines += ["", f"{pending} coordinator update(s) still queued; left untouched."]
+    if bad:
+        lines += ["", "Unreadable task records (left untouched): " + ", ".join(bad)]
+    lines += ["", "Older closed tasks without recent timestamps may be absent; cleaned-up reports may be unavailable."]
     return "\n".join(lines)
 
 
@@ -906,14 +1207,21 @@ def watcher_lines(agents: list[dict]) -> list[str]:
         if pending:
             line += f"; {pending} undelivered message(s) in state/outbox.json (`crew rebind` starts a watcher for this pane)"
         return [line]
-    target = _state("watch.json", {}).get("coordinator")
+    info = _state("watch.json", {})
+    target = info.get("coordinator")
     notes = []
     if agents and not any(target in (a.get("pane_id"), a.get("name")) for a in agents):
         notes.append("that pane has no agent now (stale?)")
     here = os.environ.get("HERDR_PANE_ID")
     if in_herdr() and here != target:
         notes.append(f"this pane is {here}")
+    bound = info.get("wake", {})
+    current_thread = os.environ.get("CODEX_THREAD_ID")
+    if in_herdr() and bound.get("codex_thread") and current_thread and bound["codex_thread"] != current_thread:
+        notes.append("watcher targets another Codex session")
     lines = [f"watcher: running (pid {pid}) -> coordinator {target}" + (f" [{'; '.join(notes)}]" if notes else "")]
+    if bound.get("mode") == "codex-queue":
+        lines.append(f"delivery: codex-queue -> session {bound.get('codex_thread', '?')} at {bound.get('codex_remote', '?')}")
     if pending:
         lines.append(f"outbox: {pending} undelivered message(s)")
     health = _state("watch-health.json", {})
@@ -926,11 +1234,15 @@ def watcher_lines(agents: list[dict]) -> list[str]:
 
 
 def rebind(pane: str | None = None) -> str:
-    """Point the running watcher at another coordinator pane, keeping queued messages."""
+    """Update the watcher binding, keeping queued messages."""
     require_herdr()
-    pane = pane or os.environ["HERDR_PANE_ID"]
+    here = os.environ["HERDR_PANE_ID"]
+    pane = pane or here
     if not PANE_RE.fullmatch(pane):
         raise CrewError(f"Unexpected pane id {pane!r}.")
+    wake = coordinator_wake(config())
+    if wake["mode"] == "codex-queue" and pane != here:
+        raise CrewError("Run `crew rebind` inside the destination coordinator. Queued delivery uses that chat's connection.")
     pending = len(_state("outbox.json", []))
     pid = watcher_pid()
     if not pid:
@@ -939,10 +1251,36 @@ def rebind(pane: str | None = None) -> str:
         ensure_watcher(pane)
         return f"no watcher was running; started one for {pane}. {pending} queued message(s) will go there."
     info = _state("watch.json", {})
+    if wake["mode"] == "codex-queue" and "wake" not in info:
+        raise CrewError("The running watcher predates queued delivery. Stop its crew:watch tab, then run `crew rebind`.")
     old = info.get("coordinator")
-    info.update(coordinator=pane, rebound_at=time.time())
+    info.update(coordinator=pane, wake=wake, rebound_at=time.time())
     write_json(state_dir() / "watch.json", info)
     return f"watcher (pid {pid}) now wakes {pane} instead of {old}; {pending} queued message(s) kept for it."
+
+
+def coordinator_wake(cfg: dict, *, thread: str | None = None, inherit: bool = True) -> dict:
+    """Bind delivery to this coordinator's session and private local server."""
+    wake = dict(cfg.get("wake", {}))
+    wake.setdefault("mode", "codex-queue")
+    if wake["mode"] != "codex-queue":
+        return wake
+    if inherit:
+        wake["codex_thread"] = thread or os.environ.get("CODEX_THREAD_ID") or wake.get("codex_thread")
+        wake["codex_remote"] = os.environ.get("CREW_CODEX_REMOTE") or wake.get("codex_remote")
+        wake["codex_token_file"] = os.environ.get("CREW_CODEX_TOKEN_FILE") or wake.get("codex_token_file")
+    try:
+        UUID(wake["codex_thread"])
+        remote = urlsplit(wake["codex_remote"])
+        valid = (remote.scheme == "ws" and remote.hostname == "127.0.0.1" and remote.port
+                 and not remote.username and not remote.password and not remote.query and not remote.fragment
+                 and remote.path in ("", "/") and Path(wake["codex_token_file"]).is_file())
+    except (TypeError, ValueError, AttributeError):
+        valid = False
+    if not valid:
+        raise CrewError("Queued updates need this coordinator's session and local server. Start it with `crew` inside Herdr; "
+                        "an expired connection needs a fresh launch and `crew rebind`. No terminal input was sent.")
+    return wake
 
 
 def watcher_launch(coordinator: str) -> tuple[list[str], str]:
@@ -959,6 +1297,10 @@ def watcher_launch(coordinator: str) -> tuple[list[str], str]:
         raise CrewError(f"Unexpected coordinator pane id {coordinator!r}.")
     env = {"CREW_WATCH_PYTHON": sys.executable, "CREW_WATCH_COORDINATOR": coordinator}
     env.update({key: os.environ[key] for key in FORWARDED_ENV if os.environ.get(key)})
+    wake = coordinator_wake(config())
+    if wake["mode"] == "codex-queue":
+        env.update(CREW_WATCH_CODEX_THREAD=wake["codex_thread"],
+                   CREW_CODEX_REMOTE=wake["codex_remote"], CREW_CODEX_TOKEN_FILE=wake["codex_token_file"])
     args = ["--cwd", str(ROOT / "bin") if WINDOWS else str(home()), "--label", "crew:watch", "--no-focus"]
     for key, value in env.items():
         args += ["--env", f"{key}={value}"]
@@ -969,7 +1311,11 @@ def watcher_launch(coordinator: str) -> tuple[list[str], str]:
 def ensure_watcher(pane: str | None = None) -> None:
     """Start the watcher in its own Herdr tab, targeting the calling (coordinator) pane.
     A running watcher is never retargeted implicitly; that takes `crew rebind`."""
-    if watcher_pid() or os.environ.get("CREW_NO_AUTOWATCH") == "1":
+    if watcher_pid():
+        if config().get("wake", {}).get("mode", "codex-queue") == "codex-queue" and "wake" not in _state("watch.json", {}):
+            raise CrewError("The running watcher predates queued delivery. Stop its crew:watch tab, then run `crew rebind`.")
+        return
+    if os.environ.get("CREW_NO_AUTOWATCH") == "1":
         return
     args, command = watcher_launch(pane or os.environ["HERDR_PANE_ID"])
     tab = herdr("tab", "create", *args)
@@ -1104,7 +1450,7 @@ def deliver(coordinator: str, agents: list[dict], cfg: dict, *, now: float | Non
         else:
             return False  # hold completions for grouping
 
-    mode = wake.get("mode", "herdr")
+    mode = wake.get("mode", "codex-queue")
     kept = f"{len(pending)} message(s) kept in state/outbox.json"
     if mode not in WAKE_MODES:
         raise CrewError(f"wake.mode {mode!r} must be one of {', '.join(WAKE_MODES)}; fix config/agents*.json. {kept}.")
@@ -1112,25 +1458,20 @@ def deliver(coordinator: str, agents: list[dict], cfg: dict, *, now: float | Non
     message = "\n".join(f"[crew] {item.get('text', str(item))}" for item in normalized)
 
     if mode == "codex-queue":
-        if not wake.get("codex_thread"):
-            raise CrewError(f"wake.mode is codex-queue but wake.codex_thread is not set. {kept}.")
+        # No environment fallback here: a rebound watcher's saved binding wins
+        # over its old startup environment. A failed queue never types a prompt.
+        bound = coordinator_wake({"wake": wake}, inherit=False)
         try:
-            # Resolve PATHEXT on Windows as well (npm installs expose codex.cmd).
-            codex = shutil.which("codex") or "codex"
-            command = [codex]
-            if Path(codex).suffix.lower() in (".cmd", ".bat"):
-                # Avoid cmd.exe interpreting report text as batch syntax. Standard
-                # npm installs have this JS entrypoint beside their command shim.
-                entry = Path(codex).parent / "node_modules" / "@openai" / "codex" / "bin" / "codex.js"
-                local_node = Path(codex).with_name("node.exe")
-                node = str(local_node) if local_node.is_file() else shutil.which("node")
-                if not node or not entry.is_file():
-                    raise CrewError(f"codex queue: unsupported batch wrapper; use native Codex, a standard npm install with Node, or wake.mode herdr. {kept}.")
-                command = [node, str(entry)]
-            proc = subprocess.run([*command, "queue", "--thread", wake["codex_thread"], "--message", message],
-                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
-        except FileNotFoundError as error:
-            raise CrewError(f"codex queue: codex is not on PATH. {kept}.") from error
+            token = Path(bound["codex_token_file"]).read_text(encoding="utf-8").strip()
+            if not token:
+                raise OSError("coordinator token is empty")
+            env = dict(os.environ, CREW_CODEX_SERVER_TOKEN=token)
+            proc = subprocess.run([*codex_command(), "queue", "--remote", bound["codex_remote"],
+                                   "--remote-auth-token-env", "CREW_CODEX_SERVER_TOKEN",
+                                   "--thread", bound["codex_thread"], "--message", message],
+                                  env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+        except OSError as error:
+            raise CrewError(f"codex queue could not connect: {error}. {kept}.") from error
         except subprocess.TimeoutExpired as error:
             raise CrewError(f"codex queue timed out after 60s. {kept}.") from error
         if proc.returncode:
@@ -1157,11 +1498,7 @@ def deliver(coordinator: str, agents: list[dict], cfg: dict, *, now: float | Non
 
 
 def finished(task: dict, *, now: float | None = None) -> None:
-    fresh = False
-    try:
-        fresh = Path(task["report"]).stat().st_mtime >= (task.get("prompted_at") or 0) - 1
-    except FileNotFoundError:
-        pass
+    fresh = report_is_fresh(task)
     title = task_title(task)
     if not fresh:
         task["phase"] = "no-report"
@@ -1170,6 +1507,7 @@ def finished(task: dict, *, now: float | None = None) -> None:
                task_id=task["id"], urgent=True, event="no-report", metadata=task_meta(task), now=now)
         return
     task["phase"] = "reported"
+    task["reported_at"] = time.time() if now is None else now
     if task["kind"] == "build" and task["review"]:
         reviewer = load(task["reviewer"]) if task.get("reviewer") else None
         try:
@@ -1193,6 +1531,7 @@ def finished(task: dict, *, now: float | None = None) -> None:
     if task.get("parent"):
         parent = load(task["parent"])
         parent["phase"] = "reviewed"
+        parent["reviewed_at"] = task["reported_at"]
         save(parent)
         ptitle = task_title(parent)
         notify(f"{ptitle}: ready for review.",
@@ -1221,7 +1560,8 @@ def tick(coordinator: str, cfg: dict, *, now: float | None = None) -> list[str]:
                    urgent=True, event="error", now=now)
     for tid in [t["id"] for t in tasks]:
         try:
-            _tick_task(tid, by_name, cfg, now=now)
+            with state_lock():
+                _tick_task(tid, by_name, cfg, now=now)
         except (CrewError, OSError, ValueError, KeyError, TypeError) as error:
             problems.append(f"{tid}: {error!r}")
             print(f"{time.strftime('%H:%M:%S')} task {tid} skipped: {error!r}", file=sys.stderr, flush=True)
@@ -1246,6 +1586,8 @@ def _tick_task(tid: str, by_name: dict, cfg: dict, *, now: float | None = None) 
     task = load(tid)  # reload: handling one task can update another (builder <-> reviewer)
     if task["phase"] not in ACTIVE:
         return
+    if task["phase"] == "starting" and task.get("starter_pid") and process_alive(task["starter_pid"]):
+        return
     info = by_name.get(task.get("name") or f"crew-{task['id']}")
     if info is None:
         if task["phase"] != "starting":
@@ -1265,6 +1607,7 @@ def _tick_task(tid: str, by_name: dict, cfg: dict, *, now: float | None = None) 
                    task_id=task["id"], urgent=True, event="blocked", metadata=task_meta(task), now=now)
     elif state == "working":
         task["phase"] = "working"
+        task["report_wait_started"] = None
         if task["notified"] == "blocked":
             task["notified"] = None
         current_time = time.time() if now is None else now
@@ -1284,9 +1627,22 @@ def _tick_task(tid: str, by_name: dict, cfg: dict, *, now: float | None = None) 
             turn_ended = task["prev"] in ("working", "blocked") or (seq is not None and seq != task["seq"])
             current_time = time.time() if now is None else now
             never_started = task["prev"] == "prompted" and current_time - task["prompted_at"] > cfg.get("stall_seconds", 120)
-            if turn_ended or never_started:
-                if task["phase"] != "no-report":
-                    finished(task, now=now)
+            if report_is_fresh(task):
+                finished(task, now=now)
+            elif turn_ended or never_started or task["phase"] in ("waiting-report", "no-report"):
+                # Runtime "idle" can be a background tool waiting, not the end of
+                # the task. The final report is the completion contract.
+                if task.get("report_wait_started") is None:
+                    task["report_wait_started"] = current_time
+                waited = current_time - task["report_wait_started"]
+                if never_started or waited >= cfg.get("report_grace_seconds", 120):
+                    if task["phase"] != "no-report":
+                        task["phase"] = "no-report"
+                        title = task_title(task)
+                        notify(f"{title} ({agent_label(task['agent'])}) has no final report after waiting; inspect tab {task_tab(task)}.",
+                               task_id=tid, urgent=True, event="no-report", metadata=task_meta(task), now=now)
+                else:
+                    task["phase"] = "waiting-report"
             elif task["prev"] == "prompted":
                 state = "prompted"  # keep waiting for the turn to start
     task["prev"], task["seq"] = state, seq
@@ -1295,15 +1651,23 @@ def _tick_task(tid: str, by_name: dict, cfg: dict, *, now: float | None = None) 
 
 def watch(coordinator: str, *, once=False) -> None:
     require_herdr()
+    with state_lock("watcher", timeout=0):
+        _watch(coordinator, once=once)
+
+
+def _watch(coordinator: str, *, once: bool) -> None:
     other = watcher_pid()
     if other and other != os.getpid():
         raise CrewError(f"A watcher is already running (pid {other}).")
-    write_json(state_dir() / "watch.json", {"pid": os.getpid(), "coordinator": coordinator, "started": time.time()})
     cfg = config()
+    wake = coordinator_wake(cfg, thread=os.environ.get("CREW_WATCH_CODEX_THREAD"))
+    write_json(state_dir() / "watch.json", {"pid": os.getpid(), "coordinator": coordinator,
+                                          "wake": wake, "started": time.time()})
     print(f"watching for coordinator {coordinator} every {cfg.get('poll_seconds', 5)}s (Ctrl-C to stop)", flush=True)
     try:
         while True:
             target = _state("watch.json", {})
+            cfg["wake"] = target.get("wake", wake)
             if target.get("pid") == os.getpid() and target.get("coordinator") not in (None, coordinator):
                 coordinator = target["coordinator"]  # `crew rebind` moved us
                 print(f"{time.strftime('%H:%M:%S')} rebound to coordinator {coordinator}", flush=True)
@@ -1348,10 +1712,15 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--base", default="HEAD", help="commit to start from (default: the repo's HEAD)")
     s.add_argument("--target", help="branch an approved merge goes into (default: the --base branch, if it is one)")
     s.add_argument("--no-review", action="store_true", help="skip the automatic AGY review of a build")
+    s.add_argument("--computer-app", action="append", default=[], metavar="BUNDLE_ID",
+                   help="allow native Mac Computer Use for this AGY test; repeat for each app")
     m = sub.add_parser("send", help="message a worker (follow-up, fix request, answer)")
     m.add_argument("id")
     m.add_argument("text")
     sub.add_parser("status", help="list open tasks (no model calls)")
+    s = sub.add_parser("summary", help="catch up on work, decisions and recent completions (no model calls)")
+    s.add_argument("--hours", type=int, default=24, help="recent activity window; all open tasks still appear")
+    s.add_argument("--limit", type=int, default=10, help="maximum tasks shown per section")
     r = sub.add_parser("report", help="print a task's report, its review, and diff stat")
     r.add_argument("id")
     d = sub.add_parser("done", help="close tabs and remove the worktree; keeps the branch")
@@ -1364,9 +1733,19 @@ def parser() -> argparse.ArgumentParser:
     g = sub.add_parser("merge", help="after captain approval: merge crew/<id> into its recorded target, safely")
     g.add_argument("id")
     g.add_argument("--into", help="target branch, only for tasks without a recorded one")
-    b = sub.add_parser("rebind", help="point the running watcher at this (or another) coordinator pane")
-    b.add_argument("--coordinator", help="pane id (default: this pane)")
+    b = sub.add_parser("rebind", help="point the running watcher at the current coordinator")
+    b.add_argument("--coordinator", help="pane id (another pane is allowed only for legacy Herdr delivery)")
     sub.add_parser("doctor", help="check installed tools and config")
+    q = sub.add_parser("quota", help="read Kiro/AGY allowances without model calls")
+    q.add_argument("--agent", choices=("kiro", "agy"))
+    q.add_argument("--refresh", action="store_true")
+    q.add_argument("--json", action="store_true")
+    sub.add_parser("archives", help="show bounded report archive storage")
+    c = sub.add_parser("computer", help="native macOS Computer Use bridge for AGY")
+    c.add_argument("action", choices=("doctor", "serve"))
+    c.add_argument("--allow-app", action="append", default=[])
+    c.add_argument("--max-calls", type=int, default=1000)
+    c.add_argument("--max-seconds", type=int, default=28800)
     return root
 
 
@@ -1376,7 +1755,7 @@ def main(argv=None) -> int:
         if args.command == "spawn":
             text = Path(args.task_file).read_text(encoding="utf-8") if args.task_file else args.task
             task = spawn(args.id, args.agent, args.repo, args.kind, text, base=args.base, target=args.target,
-                         review=False if args.no_review else None)
+                         review=False if args.no_review else None, computer_apps=args.computer_app)
             note = " (startup is waiting on a dialog; the watcher will tell you)" if task["phase"] == "blocked" else ""
             print(f"{task['id']}: {task['agent']} {task['kind']} started in tab {task_tab(task)}{note}\n"
                   f"project {where(task)} · worktree {task['worktree']} · branch {task['branch']}")
@@ -1385,11 +1764,15 @@ def main(argv=None) -> int:
                 print(f"note: the running watcher wakes pane {bound}, not this one. If this pane is the "
                       "coordinator now, run `crew rebind`.")
             print("End your turn now; the watcher messages you when it finishes.")
+            if task.get("quota", {}).get("status") == "unknown":
+                print("note: " + quota.describe(task["quota"]))
         elif args.command == "send":
             send(args.id, args.text)
             print(f"sent to {args.id}")
         elif args.command == "status":
             print(status())
+        elif args.command == "summary":
+            print(summary(hours=args.hours, limit=args.limit))
         elif args.command == "report":
             print(report(args.id))
         elif args.command == "done":
@@ -1404,8 +1787,22 @@ def main(argv=None) -> int:
             print(rebind(args.coordinator))
         elif args.command == "doctor":
             print(doctor())
+        elif args.command == "quota":
+            results = [quota.read(provider, state_dir(), refresh=args.refresh,
+                                  ttl=config().get("quota", {}).get("cache_seconds", 60))
+                       for provider in ([args.agent] if args.agent else ["kiro", "agy"])]
+            print(json.dumps(results, indent=2) if args.json else "\n".join(quota.describe(result) for result in results))
+        elif args.command == "archives":
+            maximum = config().get("archive", {}).get("max_bytes", 128 * 1024 * 1024)
+            print(f"{archive.usage(state_dir() / 'archives'):,} / {maximum:,} bytes; brief/report text only. Nothing is auto-deleted.")
+        elif args.command == "computer":
+            from . import computer
+            if args.action == "doctor":
+                print(computer.doctor())
+            else:
+                computer.serve(args.allow_app, max_calls=args.max_calls, max_seconds=args.max_seconds)
         return 0
-    except (CrewError, OSError, ValueError) as error:
+    except (CrewError, OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"crew: {error}", file=sys.stderr)
         return 2
 

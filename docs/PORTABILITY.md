@@ -2,6 +2,10 @@
 
 StudentCrew has code paths for macOS, Linux, WSL 2, and experimental native Windows. This is not a claim that every OS release, architecture, shell, provider account, or CLI version works.
 
+This is a historical audit. [Current validation](LIVE_RESULTS.md) includes the
+later default queued transport, allowance readers, archives and Mac-only native
+Computer Use. Native Computer Use is not provided on Linux or Windows.
+
 | Environment | Optional `crew` shortcut | Full workflow evidence |
 | --- | --- | --- |
 | macOS | Bash / Zsh installer | Previously live-tested on Apple Silicon |
@@ -17,7 +21,7 @@ Two independent local reviews inspected runtime portability and setup/platform p
 
 - Added PowerShell shortcut installation and launching, including checkout paths containing spaces, apostrophes, and Unicode.
 - Preserved existing profile contents and backed up original bytes before converting supported profile encodings to UTF-8 with BOM. Conflicting definitions in the edited profile stop installation.
-- Fixed optional `codex-queue` lookup for npm installations: run the JavaScript entrypoint through Node, avoiding batch interpretation of notification text. Nonstandard batch wrappers require native Codex, a standard npm install, or the default Herdr notification mode. Undelivered messages remain queued on error.
+- Fixed `codex-queue` lookup for npm installations: run the JavaScript entrypoint through Node, avoiding batch interpretation of notification text. Nonstandard batch wrappers require native Codex or a standard npm install. Queued delivery is now the default; undelivered messages remain queued on error, without a terminal-typing fallback.
 - Corrected native Windows follow-up instructions and clarified Herdr's Windows installation paths against its [official installer](https://herdr.dev/install.ps1).
 - Extended CI syntax checks and added shell integration, encoding, platform constraint, and Windows npm notification regression checks.
 

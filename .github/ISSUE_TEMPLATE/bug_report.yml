@@ -1,0 +1,27 @@
+name: Bug report
+description: Report a reproducible StudentCrew problem.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For vulnerabilities, follow SECURITY.md instead. Remove credentials, account identifiers, project contents and screenshots containing private data before posting.
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, shell, StudentCrew commit and relevant CLI versions.
+      placeholder: macOS, Zsh, commit ..., Herdr ..., AGY ...
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps, expected result and actual result
+      description: Include a small disposable reproduction when possible.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Relevant diagnostics
+      description: Paste only redacted errors or doctor output. State which steps you could not verify.
