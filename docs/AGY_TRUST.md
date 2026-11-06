@@ -24,6 +24,7 @@ StudentCrew automatically registers newly created git worktrees in Google Antigr
   ```
   (`%USERPROFILE%\.gemini\antigravity-cli\settings.json` on Windows), specifically under the `trustedWorkspaces` array.
 - **Safe updates & permissions**:
+  - StudentCrew resolves a settings symlink before locking and updating its target. The symlink stays in place.
   - Updates are atomic: replacement files are created via `tempfile.mkstemp` (sibling temporary names), flushed and fsynced, and replaced atomically. On macOS/Linux they start as `0o600` and are set to the original file's mode with `fchmod` before writing. Windows has no such modes: the file inherits its folder's ACL, and a replacement can be retried briefly if another program holds the file open.
   - Temporary files are guaranteed to be cleaned up on failure.
   - Existing file permissions (e.g. `0o600`) are preserved.

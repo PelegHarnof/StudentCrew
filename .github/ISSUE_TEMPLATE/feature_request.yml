@@ -1,0 +1,17 @@
+name: Feature request
+description: Suggest a focused improvement to the student crew workflow.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task and what currently gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Desired behavior
+      description: Explain the smallest change that would help, and any account or platform constraints.
+    validations:
+      required: true
