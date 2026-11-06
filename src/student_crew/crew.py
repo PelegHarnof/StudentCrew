@@ -864,6 +864,8 @@ def _check_cleanup_inputs(task: dict, rows: list[dict], *, force: bool) -> None:
 def _stop_for_cleanup(task: dict) -> None:
     tab = task.get("tab_id")
     pids = set(task.get("cleanup_pids", []))
+    if task["phase"] == "closed" and not pids and (not tab or not Path(task["worktree"]).is_dir()):
+        return
     if tab and task.get("pane_id"):
         try:
             result = herdr("pane", "process-info", "--pane", task["pane_id"])
@@ -877,8 +879,6 @@ def _stop_for_cleanup(task: dict) -> None:
             candidates = [info.get("shell_pid")]
             candidates += [process.get("pid") for process in info.get("foreground_processes", [])]
             pids.update(pid for pid in candidates if type(pid) is int and pid > 0)
-    if task["phase"] == "closed" and not tab and not pids:
-        return
     task.update(phase="cleanup-pending", cleanup_pids=sorted(pids))
     save(task)
     close_tab(tab, required=True)
