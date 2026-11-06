@@ -588,6 +588,22 @@ def test_cleanup_retry_waits_for_worker_after_tab_is_gone(env, monkeypatch):
     assert fake.state["closed"] == [task["tab_id"]]
 
 
+def test_cleanup_retry_of_legacy_closed_task_needs_no_herdr(env):
+    crew, fake, repo = env
+    task = crew.spawn("already-closed", "agy", str(repo), "scout", "Look")
+    write_report(task)
+    crew.done(task["id"])
+    closed = crew.load(task["id"])
+    closed["tab_id"] = task["tab_id"]  # Old cleanup kept this stale ID.
+    crew.save(closed)
+    calls = fake.state["calls"]
+
+    crew.done(task["id"])
+
+    assert fake.state["calls"] == calls
+    assert crew.load(task["id"])["archive"] == closed["archive"]
+
+
 def test_computer_test_launch_uses_only_task_local_mcp_workspace(env, monkeypatch):
     from student_crew import computer
     crew, fake, repo = env
