@@ -28,7 +28,7 @@ The editable install is for development tools. At runtime, the `bin/` launchers 
 
 - **Launchers and setup** (`bin/`): run `sh -n` on each POSIX script and `./bin/setup` (check only). Setup changes must be exercised with fake tools and installers on an isolated PATH; never run real installers on your machine just to test setup. Keep the `.cmd` files CRLF (`.gitattributes` enforces it).
 - **Python behavior**: run the existing suite. Add a test only when it covers the behavior you changed; don't generate large suites for small edits.
-- **Live agent workflow**: exercise it for real inside Herdr (for example `./bin/live-check`, or a scratch-repo `crew spawn`) and record what you ran and saw, including any prompts you answered. `./bin/live-check --kiro` waits for local Kiro Autonomous mode and sends a test prompt that uses Kiro credits.
+- **Live agent workflow**: exercise it for real inside Herdr (for example `./bin/live-check`, or a scratch-repo `crew spawn`) and record what you ran and saw, including any prompts you answered. `./bin/live-check --kiro` uses the configured Kiro profile and spends credits on a test prompt.
 - **Docs only**: run `python tools/check_repo.py`; check commands against CLI help. Keep feature status, permissions, costs and platform evidence consistent across the README and guides. Don't claim a live pass from reading source.
 - **Upstream adaptations**: identify the exact project/version and adapted behavior in `third_party/README.md`, retain its required license notice, and verify it is included in the source/wheel license files. Keep design inspiration separate from copied or adapted code.
 
@@ -38,7 +38,7 @@ The editable install is for development tools. At runtime, the `bin/` launchers 
 - Tasks use Git worktrees and durable reports. A build's reviewer uses its worktree and writes a separate review report.
 - The watcher wakes the coordinator on events; it must not add periodic model check-ins.
 - Builds get an automatic AGY review by default. The user approves merges, and the coordinator pushes only with the user's permission. Workers leave their changes on local branches.
-- Permission defaults change only by an explicit maintainer decision. The Kiro profile uses local V3 Autonomous mode with Kiro’s command sandbox.
+- Permission defaults change only by an explicit maintainer decision. The Kiro profile explicitly grants workspace and tool trust for the worker session.
 - Preserve history, uncommitted edits, private local data and existing agent sessions.
 - Keep the student workflow focused: a single coordinator, visible workers,
   allowance-aware routing, useful reports and scoped testing. Large fleets,

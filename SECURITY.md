@@ -17,7 +17,7 @@ Never put credentials, tokens or private data in an issue, pull request or repor
 
 ## Defaults to be aware of
 
-- The `kiro` profile starts a local V3 session. The owner enables Autonomous in the worker tab before the task is sent. Kiro requires its command sandbox for Autonomous. Kiro’s built-in file tools and remote MCP servers have separate permission rules. [Kiro setup](docs/CONFIGURATION.md#kiro-autonomous-mode).
+- The `kiro` profile trusts the worktree's configuration for one launch and uses `--trust-all-tools`. Kiro can run approved tool actions, including commands and file edits, without asking each time. Use this profile with repositories whose Kiro configuration you trust. [Kiro worker permissions](docs/CONFIGURATION.md#kiro-worker-permissions).
 - AGY keeps its tool approvals. StudentCrew registers each exact crew worktree as a trusted AGY folder; this skips only the folder-trust dialog ([details](docs/AGY_TRUST.md)). The `agy-unattended` profile skips tool approvals and should be used only with explicit consent per task.
 - Codex keeps its own sandbox.
 - Notifications default to Codex's message queue through an authenticated loopback connection dedicated to this coordinator. The launcher keeps its random token in a temporary private file and removes it when the coordinator exits. Delivery failures remain queued; there is no fallback to typing into the terminal. An explicit legacy `wake.mode: herdr` setting still types into the input. Unattended wake-up and owner-confirmed draft preservation passed live; [validation scope](docs/LIVE_RESULTS.md) records remaining gaps.

@@ -19,7 +19,7 @@ For example:
   "agents": {
     "kiro": {
       "kind": "kiro",
-      "args": ["chat", "--v3", "--model", "claude-opus-5.5", "--effort", "high"],
+      "args": ["chat", "--v3", "--model", "claude-opus-5.5", "--effort", "xhigh"],
       "start_timeout_ms": 60000
     }
   },
@@ -28,29 +28,29 @@ For example:
 }
 ```
 
-The example changes Kiro's initial effort and keeps the V3 launch and Claude Opus 5.5 default. Custom
-AGY profiles need the exact `quota_group` from `crew quota`.
+The example restores Kiro’s usual workspace and tool prompts. Custom AGY
+profiles need the exact `quota_group` from `crew quota`.
 
-## Kiro Autonomous mode
+## Kiro worker permissions
 
-StudentCrew opens Kiro CLI 3 in a local V3 tab with Claude Opus 5.5 as the
-default model. Complete any sign-in or workspace prompt, then enter
-`/autonomous on`. Check that Kiro shows Autonomous as active and the expected
-model in `/model`, then tell the coordinator or run `./bin/crew start-kiro <id>`
-from a Herdr shell. Until that
-step, StudentCrew holds the task brief. If Kiro reports it cannot enable its
-sandbox, address the prerequisite in Kiro before starting the task.
+StudentCrew opens a local Kiro V3 session with Claude Opus 5.5 at XHigh effort.
+The worker receives its brief once Herdr reports it ready.
 
-Kiro’s command sandbox covers agent shell commands and their child processes.
-Built-in file tools and remote MCP servers follow Kiro’s own permissions.
-See [Kiro’s Autonomous command](https://kiro.dev/docs/cli/reference/slash-commands/#autonomous).
+- `--trust-workspace` skips the folder prompt for that launch and lets Kiro load
+  the worktree’s configuration, including its hooks and MCP servers.
+- `--trust-all-tools` preapproves tool actions for the session. Kiro’s deny rules
+  still apply. A worktree isolates Git changes and provides no OS sandbox.
+
+Use the default profile with repositories whose Kiro configuration you trust.
+The personal override above lets Kiro ask for workspace and tool approvals.
+See [Kiro’s permissions documentation](https://kiro.dev/docs/cli/chat/permissions/).
 
 ## Default permissions
 
 | Component | Default behavior |
 | --- | --- |
 | Codex coordinator | Keeps its own sandbox and approval controls. Worktree or Herdr socket access may need a grant there. |
-| Kiro | Local V3 session with Autonomous enabled by the owner before the task is sent. |
+| Kiro | Local V3 with workspace and tool trust for the worker session. |
 | AGY | Keeps tool approvals. Exact crew worktrees are added to folder trust; this does not change tool permissions. |
 | `agy-unattended` | Skips AGY tool approvals; use only for a task explicitly authorized to run that way. |
 | Native Computer Use | Available only on selected AGY test tasks, with explicit app bundle IDs and finite budgets. It is not an OS sandbox for the worker. |
