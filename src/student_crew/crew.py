@@ -27,6 +27,7 @@ from uuid import UUID
 from . import __version__
 from .coordinator import codex_command
 from . import archive, quota
+from .config import EFFORTS, MODEL_ID, load_config, model_family, model_flags
 
 WINDOWS = os.name == "nt"
 if WINDOWS:
@@ -173,13 +174,7 @@ def worktrees_dir() -> Path:
 
 
 def config() -> dict:
-    base = json.loads((home() / "config" / "agents.json").read_text(encoding="utf-8"))
-    local = home() / "config" / "agents.local.json"
-    if local.is_file():
-        extra = json.loads(local.read_text(encoding="utf-8"))
-        base["agents"] = {**base.get("agents", {}), **extra.pop("agents", {})}
-        base.update(extra)
-    return base
+    return load_config(home() / "config")
 
 
 def write_json(path: Path, data) -> None:
@@ -1162,6 +1157,87 @@ def merge(tid: str, *, into: str | None = None) -> str:
     return f"merged {branch} into {target} in {project_label(repo)} (now {head[:12]}). Run checks, then `crew done {tid}`."
 
 
+def model_settings(agent=None) -> str:
+    lines = []
+    for name, profile in config()["agents"].items():
+        if agent is not None and name != agent:
+            continue
+        if profile.get("kind") not in ("kiro", "agy"):
+            continue
+        _, flags = model_flags(profile.get("args", []), {})
+        model = flags.get("model")
+        _, encoded_effort = model_family(model) if profile["kind"] == "agy" else (model, None)
+        effort = flags.get("effort", encoded_effort)
+        group = f" (quota: {profile['quota_group']})" if profile.get("quota_group") else ""
+        lines.append(f"{name}: {model or 'provider default'} · effort {effort or 'provider default'}{group}")
+    if agent is not None and not lines:
+        raise CrewError(f"Unknown Kiro or AGY profile: {agent}")
+    return "\n".join(lines)
+
+
+def set_model(agent, *, model=None, effort=None, quota_group=None, reset=False) -> None:
+    directory = home() / "config"
+    path = directory / "agents.local.json"
+    with state_lock("models"):
+        if path.is_symlink():
+            raise CrewError("Update the linked agents.local.json directly")
+        local = read_json(path, {})
+        if not isinstance(local, dict):
+            raise ValueError("agents.local.json must contain a JSON object")
+        profiles = load_config(directory, local)["agents"]
+        profile = profiles.get(agent, {})
+        if profile.get("kind") not in ("kiro", "agy"):
+            raise CrewError(f"Unknown Kiro or AGY profile: {agent}")
+        overrides = local.get("models", {})
+        if reset:
+            if agent not in overrides:
+                return
+            del overrides[agent]
+        else:
+            overrides[agent] = model_selection(profile, dict(overrides.get(agent, {})),
+                                               model, effort, quota_group)
+        if overrides:
+            local["models"] = overrides
+        else:
+            local.pop("models", None)
+        mode = path.stat().st_mode & 0o777 if path.is_file() else 0o600
+        temporary = _prepare_secure_file(path, json.dumps(local, indent=2) + "\n", mode)
+        try:
+            _replace(temporary, path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def model_selection(profile, selection, model, effort, quota_group):
+    _, flags = model_flags(profile.get("args", []), {})
+    if model is not None:
+        if not MODEL_ID.fullmatch(model):
+            raise ValueError("Use the provider's model ID (slug)")
+        selection["model"] = model
+    if effort is not None:
+        selection["effort"] = None if effort == "default" else effort
+    if profile["kind"] == "kiro":
+        if quota_group is not None:
+            raise ValueError("--quota-group is for AGY profiles")
+        return selection
+
+    current = flags.get("model")
+    family, encoded_effort = model_family(model or current)
+    if model is not None and family != model_family(current)[0] and not quota_group:
+        raise ValueError("When changing AGY model families, pass --quota-group from crew quota")
+    if quota_group is not None:
+        if not quota_group.strip():
+            raise ValueError("--quota-group must name an AGY quota group")
+        selection["quota_group"] = quota_group.strip()
+
+    if encoded_effort and (model is not None or effort is not None):
+        if effort in EFFORTS:
+            selection["model"] = f"{family}-{effort}"
+        if effort is None:
+            selection["effort"] = encoded_effort
+    return selection
+
+
 def doctor() -> str:
     lines = [f"studentcrew {__version__}",
              f"python   {sys.version.split()[0]} ({sys.executable})"]
@@ -1747,6 +1823,12 @@ def parser() -> argparse.ArgumentParser:
     b = sub.add_parser("rebind", help="point the running watcher at the current coordinator")
     b.add_argument("--coordinator", help="pane id (another pane is allowed only for legacy Herdr delivery)")
     sub.add_parser("doctor", help="check installed tools and config")
+    m = sub.add_parser("models", help="show or change worker models and effort for future launches")
+    m.add_argument("--agent", help="Kiro or AGY profile to show or update")
+    m.add_argument("--model", help="provider model ID")
+    m.add_argument("--effort", choices=(*EFFORTS, "default"), help="reasoning effort, or omit the launch effort flag")
+    m.add_argument("--quota-group", help="exact AGY group from crew quota when changing model families")
+    m.add_argument("--reset", action="store_true", help="remove this profile's model override")
     q = sub.add_parser("quota", help="read Kiro/AGY allowances without model calls")
     q.add_argument("--agent", choices=("kiro", "agy"))
     q.add_argument("--refresh", action="store_true")
@@ -1798,6 +1880,16 @@ def main(argv=None) -> int:
             print(rebind(args.coordinator))
         elif args.command == "doctor":
             print(doctor())
+        elif args.command == "models":
+            changes = (args.model, args.effort, args.quota_group)
+            if args.reset and any(value is not None for value in changes):
+                raise CrewError("--reset cannot be used with model settings")
+            if args.reset or any(value is not None for value in changes):
+                if not args.agent:
+                    raise CrewError("Pass --agent to change model settings")
+                set_model(args.agent, model=args.model, effort=args.effort,
+                          quota_group=args.quota_group, reset=args.reset)
+            print(model_settings(args.agent))
         elif args.command == "quota":
             results = [quota.read(provider, state_dir(), refresh=args.refresh,
                                   ttl=config().get("quota", {}).get("cache_seconds", 60))

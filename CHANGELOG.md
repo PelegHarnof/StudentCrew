@@ -10,6 +10,8 @@
   unfinished coordinator input and retaining failed deliveries for retry.
 - Recorded-state catch-up summaries for open work, reports, decisions and recent
   completions, including report details retained after cleanup.
+- Local worker model and effort selection for future launches through
+  `crew models` or the coordinator.
 - Built-in Kiro/AGY allowance readers adapted from CodexBar. Known exhaustion
   stops dispatch; unknown values remain visible. No CodexBar app is required.
 - Immutable brief/report preservation before cleanup, capped at 128 MiB total
@@ -25,9 +27,10 @@
 
 - Kiro workers use CLI V3 with Claude Opus 5.5 at XHigh effort, one-session workspace trust, and the existing Trust All Tools behavior.
 - The README leads with setup and links to Computer Use and permission details.
-
-- Default AGY worker and reviewer profiles use Gemini 4 Hydrogen (High) after
-  Google retired Gemini 3.8 Flash.
+- Regular AGY workers and reviewers request Antigravity Auto mode, with
+  Gemini 4 Hydrogen (High) as the packaged model.
+- The coordinator can open a PR or assign it to a build worker. Merges still
+  require owner approval.
 
 ### Fixed
 

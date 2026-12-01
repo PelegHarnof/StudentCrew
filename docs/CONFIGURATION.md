@@ -2,17 +2,40 @@
 
 The defaults are [config/agents.json](../config/agents.json). Routing is written
 in [config/routes.md](../config/routes.md); task briefs use [prompts/](../prompts).
-Both AGY profiles default to Gemini 4 Hydrogen (High). Run `agy models` to
-list the model IDs available to your signed-in account before overriding a
-profile. StudentCrew delegates through Google’s official CLI. See
+StudentCrew delegates through Google’s official CLI. See
 [Antigravity’s delegation guidance](https://antigravity.google/docs/faq/#can-i-use-antigravity-cli-headless-mode-from-another-harness-or-share-accounts).
+
+## Model and effort
+
+The packaged profiles use Claude Opus 5.5 at XHigh for Kiro and Gemini 4
+Hydrogen at High for both Antigravity profiles. Ask the coordinator “Use Opus
+5.5 at High for future Kiro workers,” or change it directly:
+
+```sh
+./bin/crew models
+./bin/crew models --agent kiro --model claude-opus-5.5 --effort high
+./bin/crew models --agent agy --effort xhigh
+./bin/crew models --agent agy --reset
+```
+
+Changes apply to future launches and are saved in ignored
+`config/agents.local.json`. They overlay model settings while preserving other
+profile fields, including permissions. `--reset` removes that profile's model
+override. The `agy` and `agy-unattended` profiles can be set independently.
+
+Use a model ID from `agy models` or Kiro's model picker. Choose an effort the
+provider supports for that model. For AGY Gemini IDs that already include the
+effort, changing effort selects the corresponding variant. When switching
+AGY model families, pass `--quota-group` with the exact group shown by
+`crew quota --agent agy`. Providers enforce account and model availability at
+launch.
 
 ## Personal overrides
 
 Use ignored `config/agents.local.json` rather than putting personal configuration
 in a commit. Agent profiles merge by name; replacing a profile replaces its whole
-definition. Other top-level settings replace the corresponding default object.
-For example:
+definition. The `models` settings above apply after profile replacement.
+Other top-level settings replace the corresponding default object. For example:
 
 ```json
 {
@@ -51,12 +74,18 @@ See [Kiro’s permissions documentation](https://kiro.dev/docs/cli/chat/permissi
 | --- | --- |
 | Codex coordinator | Keeps its own sandbox and approval controls. Worktree or Herdr socket access may need a grant there. |
 | Kiro | Local V3 with workspace and tool trust for the worker session. |
-| AGY | Keeps tool approvals. Exact crew worktrees are added to folder trust; this does not change tool permissions. |
+| AGY | Launches with `--mode=auto`. Where available, Antigravity auto-approves workspace edits and safe commands and can still ask for sensitive actions. Exact crew worktrees are added to folder trust. |
 | `agy-unattended` | Skips AGY tool approvals; use only for a task explicitly authorized to run that way. |
 | Native Computer Use | Available only on selected AGY test tasks, with explicit app bundle IDs and finite budgets. It is not an OS sandbox for the worker. |
 
-Workers never push or open PRs. The coordinator waits for merge approval and
-pushes only when authorized. Worktrees isolate edits, not permissions.
+The coordinator can open a pull request for review or assign it to the build
+worker. Publish only the task branch for that PR. The coordinator needs the
+owner's approval before merging and follows the project's push rules.
+Worktrees isolate Git changes. Provider permissions control tool access.
+
+Antigravity falls back to its Default mode when Auto is unavailable for the
+account, platform or terminal sandbox. See
+[Google's execution modes](https://antigravity.google/docs/cli/modes/).
 
 Set `trust_agy_worktrees` to `false` to require folder-trust prompts for each
 worktree. [AGY trust](AGY_TRUST.md) documents exact paths, backups and concurrency.

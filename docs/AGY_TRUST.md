@@ -13,7 +13,10 @@ StudentCrew automatically registers newly created git worktrees in Google Antigr
 ## Tool Permissions & Sandboxing
 
 - **Folder trust is not a sandbox**: Registering a worktree in `trustedWorkspaces` tells AGY that the workspace is acknowledged. It does **not** create a sandbox or grant permissions.
-- **AGY tool permissions remain unchanged**: Existing AGY tool permissions (such as `toolPermission` settings, confirmation prompts for command execution, or file modifications) remain strictly as configured. The normal `agy` profile still requires user confirmation for sensitive tool actions; folder trust adds no bypass flag (`--dangerously-skip-permissions`) or blanket approval.
+- **Tool approvals** are set separately. The packaged `agy` profile requests
+  [Auto mode](https://antigravity.google/docs/cli/modes/). On supported setups,
+  AGY can auto-approve workspace edits and safe commands and still ask about
+  sensitive actions. Folder registration leaves those settings alone.
 - **Kiro and Codex have separate permission settings.** See [configuration](CONFIGURATION.md).
 
 ## Storage & Private Backups

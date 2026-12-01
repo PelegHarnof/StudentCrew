@@ -29,14 +29,13 @@ Use `./bin/setup --install` to review and install missing tools. Sign in with
 ./bin/coordinator
 ```
 
-Give the coordinator a project path and a task. For example, “In
-`/path/to/my-app`, fix the login failure, have Antigravity review it, and ask me
-before merging.”
+Give the coordinator a project path and a task. On native Windows, use
+`.\bin\setup.cmd` and `.\bin\coordinator.cmd`.
 
-Kiro workers open in local V3 sessions with Claude Opus 5.5 at XHigh effort.
-The default profile trusts the worker's workspace and preapproves Kiro tools.
-[Review the Kiro permission settings](docs/CONFIGURATION.md#kiro-worker-permissions).
-On native Windows, use `bin\setup.cmd` and `bin\coordinator.cmd`.
+Kiro defaults to Claude Opus 5.5 at XHigh effort. Antigravity defaults to
+Gemini 4 Hydrogen at High effort and launches in Auto mode where supported.
+Tell the coordinator to change the model or effort for future workers.
+[Model and permission settings](docs/CONFIGURATION.md).
 
 ## What you can do
 
@@ -44,8 +43,8 @@ On native Windows, use `bin\setup.cmd` and `bin\coordinator.cmd`.
   Antigravity for smaller changes, research, testing, and review.
 - **Get an automatic second review.** Antigravity reviews builds by default.
   The coordinator brings back the result and asks before merging.
-- **Step away and catch up.** Worker reports wake the coordinator. Ask “catch me
-  up” for completed work, open tasks, and decisions.
+- **Step away and catch up.** Ask the coordinator “catch me up” for completed
+  work, open tasks, and decisions, or run `./bin/crew summary`.
 - **Check allowances.** StudentCrew shows available Kiro and Antigravity usage
   when the provider data is available. [Allowance checks](docs/QUOTAS.md).
 - **Test Mac apps with Antigravity.** AGY can use the installed Codex Computer

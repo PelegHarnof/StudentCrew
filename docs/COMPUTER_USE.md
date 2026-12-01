@@ -38,7 +38,8 @@ From the launched coordinator, dispatch an AGY test with exact app bundle IDs:
 ```
 
 Use `agy-unattended` only for a test the owner has authorized to skip AGY tool
-prompts; `agy` retains its normal approvals. Repeat `--computer-app` for additional
+prompts. The regular `agy` profile requests Antigravity Auto mode, where MCP
+calls may still ask for approval. Repeat `--computer-app` for additional
 apps involved in a test. Computer Use is attached only to AGY `test` tasks.
 
 The native MCP configuration lives inside `.crew/computer/.agents/` in that

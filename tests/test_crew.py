@@ -285,6 +285,45 @@ def test_spawn_creates_branch_worktree_brief_and_starts_agent(env):
     assert subprocess.run(["git", "-C", str(wt), "status", "--porcelain"], capture_output=True, text=True).stdout == ""
 
 
+def test_model_selection_affects_future_worker_launches_and_preserves_local_profiles(env, capsys):
+    crew, fake, repo = env
+    local = crew.home() / "config" / "agents.local.json"
+    override = {
+        "agents": {"kiro": {
+            "kind": "kiro",
+            "args": ["chat", "--trust-workspace", "--model=claude-opus-5.5", "--effort=xhigh", "--trust-all-tools"],
+            "start_timeout_ms": 12345,
+        }},
+        "trust_agy_worktrees": False,
+    }
+    local.write_text(json.dumps(override), encoding="utf-8")
+    initial = crew.spawn("initial", "kiro", str(repo), "build", "Check the old settings")
+    assert crew.main(["models", "--agent", "kiro", "--effort", "high"]) == 0
+    assert "claude-opus-5.5 · effort high" in capsys.readouterr().out
+    assert crew.main(["models", "--agent", "agy", "--effort", "xhigh"]) == 0
+    assert "gemini-4-hydrogen-xhigh · effort xhigh" in capsys.readouterr().out
+    assert crew.main(["models", "--agent", "agy", "--model", "claude-opus-5-5"]) == 2
+    assert "--quota-group" in capsys.readouterr().err
+
+    saved = json.loads(local.read_text(encoding="utf-8"))
+    assert saved.pop("models") == {
+        "kiro": {"effort": "high"},
+        "agy": {"model": "gemini-4-hydrogen-xhigh", "effort": "xhigh"},
+    }
+    assert saved == override
+    next_kiro = crew.spawn("next-kiro", "kiro", str(repo), "build", "Check the new settings")
+    next_agy = crew.spawn("next-agy", "agy", str(repo), "scout", "Read the README")
+    launched = fake.state["agents"]
+    assert "--effort=xhigh" in launched[initial["name"]]["argv"]
+    assert launched[next_kiro["name"]]["argv"] == [
+        "chat", "--trust-workspace", "--model=claude-opus-5.5", "--trust-all-tools", "--effort", "high",
+    ]
+    assert launched[next_agy["name"]]["argv"] == ["--mode=auto", "--model", "gemini-4-hydrogen-xhigh", "--effort", "xhigh"]
+    assert crew.config()["agents"]["agy-unattended"]["args"][1] == "gemini-4-hydrogen-high"
+    assert crew.main(["models", "--agent", "kiro", "--reset"]) == 0
+    assert crew.config()["agents"]["kiro"] == override["agents"]["kiro"]
+
+
 def test_spawn_refuses_outside_herdr_and_bad_ids(env, monkeypatch):
     crew, fake, repo = env
     with pytest.raises(crew.CrewError, match="lowercase"):
@@ -311,7 +350,9 @@ def test_build_finish_chains_to_agy_review_then_wakes_coordinator_once(env):
     assert reviewer["worktree"] == builder["worktree"] and not reviewer["owns_worktree"]
     assert reviewer["name"] == "agy-review-feat"
     assert reviewer["tab_label"] == "agy-review-feat"
-    assert fake.state["agents"]["agy-review-feat"]["argv"][:2] == ["--model", "gemini-4-hydrogen-high"]
+    assert fake.state["agents"]["agy-review-feat"]["argv"] == [
+        "--model", "gemini-4-hydrogen-high", "--effort", "high", "--mode=auto",
+    ]
     assert coordinator_messages(fake) == []     # Codex is not woken between build and review
     write_report(reviewer, "Verdict: approve\n")
     fake.finish("agy-review-feat")
@@ -653,6 +694,7 @@ def test_computer_test_launch_uses_only_task_local_mcp_workspace(env, monkeypatc
     directory = Path(task["worktree"]) / ".crew/computer"
     assert args[-2:] == ["--add-dir", str(directory)]
     assert "--settings" not in args
+    assert "--dangerously-skip-permissions" in args and "--mode=auto" not in args
     cfg = json.loads((directory / ".agents/mcp_config.json").read_text())
     assert cfg["mcpServers"]["studentcrew-computer"]["args"][-2:] == ["--allow-app", "com.apple.calculator"]
     assert "get_app_state before each action" in (Path(task["worktree"]) / ".crew/calculator.brief.md").read_text()
