@@ -1,6 +1,6 @@
 # Routing rules
 
-Read these before every `crew spawn`. Pick the best-fitting rule; if none fits, use the default. The captain can override any task by naming an agent. "Claude" means `--agent kiro` (Claude Opus 5.5, all tools trusted), not a standalone Claude Code session.
+Read these before every `crew spawn`. Pick the best-fitting rule; if none fits, use the default. The captain can override any task by naming an agent. Kiro uses the signed-in account’s selected model in a local V3 session with Autonomous mode enabled by the owner.
 
 | When the task is… | Use | Why |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Read these before every `crew spawn`. Pick the best-fitting rule; if none fits, 
 
 Default: `--agent agy --kind build` for small work, `--agent kiro --kind build` when in doubt about difficulty.
 
-Every `build` is reviewed automatically by AGY in a fresh session (pass `--no-review` only for trivial changes).
+Each build gets an automatic AGY review by default. If the builder revises the change, the existing reviewer can review it again.
 
 Dispatch checks built-in Kiro/AGY allowances before creating a worktree. Use
 `crew quota` for current balances; CodexBar is not required. A known exhausted

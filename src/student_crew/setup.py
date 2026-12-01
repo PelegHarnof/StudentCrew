@@ -31,9 +31,8 @@ PROBE_TIMEOUT = 15
 FETCH_TIMEOUT = 300
 DOCS = "docs/SETUP.md"
 
-# Official installers, read 2026-10-21. They run unmodified, in the shell each one
-# requires, and verify their own downloads (SHA-256/SHA-512 from vendor metadata).
-# No checksum is pinned here: the scripts resolve the current release themselves.
+# Vendor installers run in their documented shells. Each vendor controls the
+# current installer, downloaded version, and verification steps.
 VENDOR = {
     "herdr": {"sh": ("sh", "https://herdr.dev/install.sh"), "ps1": "https://herdr.dev/install.ps1",
               "docs": "https://herdr.dev/docs/install/"},
@@ -49,8 +48,8 @@ EFFECTS = {
     ("herdr", "windows"): "installs versioned releases under %USERPROFILE%\\.herdr; publishes %LOCALAPPDATA%\\Programs\\Herdr\\bin and updates your user PATH",
     ("codex", "posix"): "installs under ~/.codex/packages, links ~/.local/bin/codex and may add a PATH block to your shell profile",
     ("codex", "windows"): "installs under %LOCALAPPDATA%\\Programs\\OpenAI\\Codex and adds it to your user PATH",
-    ("kiro", "macos"): "installs /Applications/Kiro CLI.app and links kiro-cli into ~/.local/bin; migrates an existing Amazon Q CLI",
-    ("kiro", "posix"): "installs kiro-cli and kiro-cli-chat into ~/.local/bin (needs unzip); migrates an existing Amazon Q CLI",
+    ("kiro", "macos"): "installs the standalone kiro-cli in ~/.local/bin",
+    ("kiro", "posix"): "installs the standalone kiro-cli in ~/.local/bin (needs unzip)",
     ("kiro", "windows"): "installs the x64 MSI to C:\\Program Files\\Kiro-Cli; Windows may ask for administrator approval",
     ("agy", "posix"): "installs ~/.local/bin/agy and runs `agy install` to add it to your shell PATH",
     ("agy", "windows"): "installs %LOCALAPPDATA%\\agy\\bin\\agy.exe and adds it to your user PATH",
@@ -123,7 +122,7 @@ def detect_platform() -> Platform:
 
 def support_notes(plat: Platform) -> list[str]:
     if plat.os == "macos":
-        return ["macOS: the crew workflow is live-tested on the maintainer's Mac; clean-machine setup is not yet verified."]
+        return ["macOS: live crew workflow coverage on Apple Silicon. See the validation guide for coverage."]
     if plat.os == "linux":
         return ["Linux: covered by CI fixture tests only; the full agent workflow has not been run on Linux yet."]
     if plat.os == "wsl":
@@ -378,6 +377,10 @@ def check_tool(key: str, label: str, command: str, plat: Platform, search_path: 
         return finding
     finding.version = first_line(out)
     problems = capability_problems(key, first, cfg, finding.notes)
+    if key == "kiro":
+        version = re.search(r"\b(\d+)\.\d+\.\d+\b", finding.version)
+        if not version or int(version[1]) < 3:
+            problems.append("Kiro CLI 3 or newer is required for StudentCrew's V3 Autonomous handoff.")
     if problems:
         finding.status = "incompatible"
         finding.problems += problems

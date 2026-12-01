@@ -261,6 +261,11 @@ def test_queue_binding_is_forwarded_and_rebound_before_dispatch(env, tmp_path, m
     assert "test-token" not in (crew.state_dir() / "watch.json").read_text()
 
 
+def spawn_started_kiro(crew, tid, repo, text, **kwargs):
+    crew.spawn(tid, "kiro", str(repo), "build", text, **kwargs)
+    return crew.start_kiro(tid)
+
+
 def test_spawn_creates_branch_worktree_brief_and_starts_agent(env):
     crew, fake, repo = env
     task = crew.spawn("login-fix", "kiro", str(repo), "build", "Fix the login bug")
@@ -271,8 +276,17 @@ def test_spawn_creates_branch_worktree_brief_and_starts_agent(env):
     assert "Fix the login bug" in brief and "{{" not in brief
     assert "/.crew/" in (repo / ".git" / "info" / "exclude").read_text()
     agent = fake.state["agents"]["kiro-build-login-fix"]
-    assert agent["argv"] == ["chat", "--model", "claude-opus-5.5", "--trust-all-tools"]
-    assert "login-fix.brief.md" in agent["prompts"][0]
+    assert agent["argv"] == ["chat", "--v3"]
+    assert task["phase"] == "awaiting-autonomy"
+    assert "/autonomous on" in crew.summary()
+    crew.tick("w1:p0", crew.config())
+    with pytest.raises(crew.CrewError, match="start-kiro login-fix"):
+        crew.send("login-fix", "Do this in the wrong mode")
+    assert not fake.state["agents"][task["name"]].get("prompts")
+    assert crew.main(["start-kiro", "login-fix"]) == 0
+    assert "login-fix.brief.md" in fake.state["agents"][task["name"]]["prompts"][0]
+    with pytest.raises(crew.CrewError, match="not waiting"):
+        crew.start_kiro("login-fix")
     assert task["name"] == "kiro-build-login-fix"
     assert task["tab_label"] == "kiro-build-login-fix"
     tab_calls = fake.calls("tab", "create")
@@ -294,7 +308,7 @@ def test_spawn_refuses_outside_herdr_and_bad_ids(env, monkeypatch):
 
 def test_build_finish_chains_to_agy_review_then_wakes_coordinator_once(env):
     crew, fake, repo = env
-    task = crew.spawn("feat", "kiro", str(repo), "build", "Add a feature")
+    task = spawn_started_kiro(crew, "feat", repo, "Add a feature")
     crew.tick("w1:p0", crew.config())          # working, nothing to report
     assert coordinator_messages(fake) == []
     write_report(task)
@@ -322,7 +336,7 @@ def test_build_finish_chains_to_agy_review_then_wakes_coordinator_once(env):
 
 def test_fix_round_reprompts_existing_reviewer(env):
     crew, fake, repo = env
-    task = crew.spawn("feat", "kiro", str(repo), "build", "Add a feature")
+    task = spawn_started_kiro(crew, "feat", repo, "Add a feature")
     write_report(task); fake.finish("kiro-build-feat"); crew.tick("w1:p0", crew.config())
     write_report(crew.load("feat-r"), "Verdict: changes-needed\n"); fake.finish("agy-review-feat"); crew.tick("w1:p0", crew.config())
     crew.send("feat", "Fix finding 1")
@@ -493,6 +507,24 @@ def test_archive_keeps_report_and_refuses_cleanup_over_budget(env, monkeypatch):
     assert "Keep this exact report" in crew.report("keep")
     assert crew._report_fields(crew.load("keep"))["summary"] == "Keep this exact report"
     assert "Keep this exact report" in crew.summary()
+
+
+def test_cleanup_keeps_ignored_local_files_outside_task_evidence(env):
+    crew, fake, repo = env
+    (repo / ".gitignore").write_text(".local-data/\n")
+    crew.git(repo, "add", ".gitignore")
+    crew.git(repo, "commit", "-m", "ignore local data")
+    task = crew.spawn("ignored-file", "agy", str(repo), "test", "Inspect the project")
+    cached = Path(task["worktree"]) / ".local-data" / "local.txt"
+    cached.parent.mkdir()
+    cached.write_text("keep this")
+    assert crew.git(task["worktree"], "status", "--porcelain") == ""
+    with pytest.raises(crew.CrewError, match="Git-ignored files outside .crew"):
+        crew.done(task["id"])
+    assert cached.read_text() == "keep this"
+    assert not fake.calls("tab", "close")
+    crew.done(task["id"], force=True)
+    assert not cached.exists()
 
 
 def test_cleanup_keeps_nonarchived_evidence_until_explicit_discard(env):
@@ -910,7 +942,7 @@ def test_legacy_task_compatibility(env):
 
 def test_grouped_completions_delivered_in_one_bubble(env):
     crew, fake, repo = env
-    t1 = crew.spawn("feat1", "kiro", str(repo), "build", "Task 1", review=False)
+    t1 = spawn_started_kiro(crew, "feat1", repo, "Task 1", review=False)
     t2 = crew.spawn("feat2", "agy", str(repo), "scout", "Task 2")
 
     # t1 finishes while t2 is still active
@@ -932,7 +964,7 @@ def test_grouped_completions_delivered_in_one_bubble(env):
 
 def test_urgent_alert_delivered_promptly_and_flushes_pending_completion(env):
     crew, fake, repo = env
-    t1 = crew.spawn("feat1", "kiro", str(repo), "build", "Task 1", review=False)
+    t1 = spawn_started_kiro(crew, "feat1", repo, "Task 1", review=False)
     t2 = crew.spawn("feat2", "agy", str(repo), "build", "Task 2", review=False)
 
     # t1 finishes
@@ -952,7 +984,7 @@ def test_urgent_alert_delivered_promptly_and_flushes_pending_completion(env):
 
 def test_quiet_window_delivers_when_other_worker_remains_active(env):
     crew, fake, repo = env
-    t1 = crew.spawn("t1", "kiro", str(repo), "build", "Task 1", review=False)
+    t1 = spawn_started_kiro(crew, "t1", repo, "Task 1", review=False)
     t2 = crew.spawn("t2", "agy", str(repo), "build", "Task 2", review=False)
 
     # t1 finishes at t=1000.0 while t2 is still active
@@ -975,7 +1007,7 @@ def test_quiet_window_delivers_when_other_worker_remains_active(env):
 def test_bounded_delivery_forces_delivery_under_continuous_activity(env):
     crew, fake, repo = env
     # Spawn tasks (t5 remains active throughout to simulate an ongoing long build)
-    t1 = crew.spawn("t1", "kiro", str(repo), "build", "Task 1", review=False)
+    t1 = spawn_started_kiro(crew, "t1", repo, "Task 1", review=False)
     t2 = crew.spawn("t2", "agy", str(repo), "build", "Task 2", review=False)
     t3 = crew.spawn("t3", "agy", str(repo), "scout", "Task 3")
     t4 = crew.spawn("t4", "agy", str(repo), "scout", "Task 4")
@@ -1034,6 +1066,20 @@ def test_busy_coordinator_retries_and_preserves_outbox(env):
     assert json.loads((crew.state_dir() / "outbox.json").read_text()) == []
 
 
+def test_accepted_notice_is_not_resent_after_event_log_failure(env, monkeypatch):
+    crew, fake, _ = env
+    crew.notify("One accepted notice")
+
+    def unavailable(_item):
+        raise OSError("event log unavailable")
+
+    monkeypatch.setattr(crew, "record_event", unavailable)
+    with pytest.raises(OSError, match="event log unavailable"):
+        crew.deliver("w1:p0", [], crew.config())
+    assert not crew.deliver("w1:p0", [], crew.config())
+    assert coordinator_messages(fake) == ["[crew] One accepted notice"]
+
+
 def test_legacy_plain_string_outbox_entries(env):
     crew, fake, repo = env
     outbox = crew.state_dir() / "outbox.json"
@@ -1048,7 +1094,7 @@ def test_legacy_plain_string_outbox_entries(env):
 
 def test_reliable_metadata_for_multiple_tasks_and_rework(env):
     crew, fake, repo = env
-    task = crew.spawn("auth-fix", "kiro", str(repo), "build", "Auth task")
+    task = spawn_started_kiro(crew, "auth-fix", repo, "Auth task")
     write_report(task)
     fake.finish("kiro-build-auth-fix")
     crew.tick("w1:p0", crew.config())
@@ -1097,7 +1143,7 @@ def test_reliable_metadata_for_multiple_tasks_and_rework(env):
 
 def test_review_start_and_task_exception_diagnostics_retention(env, monkeypatch):
     crew, fake, repo = env
-    task = crew.spawn("fail-rev", "kiro", str(repo), "build", "Test failure handling")
+    task = spawn_started_kiro(crew, "fail-rev", repo, "Test failure handling")
     write_report(task)
     fake.finish("kiro-build-fail-rev")
 

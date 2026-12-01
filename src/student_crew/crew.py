@@ -39,7 +39,7 @@ ID_RE = re.compile(r"[a-z0-9][a-z0-9-]{0,23}")
 PANE_RE = re.compile(r"[A-Za-z0-9:._-]{1,128}")
 KINDS = ("build", "scout", "review", "test")
 ACTIVE = ("starting", "working", "blocked", "waiting-report", "no-report")
-ATTENTION_PHASES = {"blocked", "failed", "no-report", "exited", "cleanup-pending"}
+ATTENTION_PHASES = {"blocked", "failed", "no-report", "exited", "cleanup-pending", "awaiting-autonomy"}
 WAKE_MODES = ("herdr", "codex-queue")
 # Environment that the watcher tab must share with the coordinator (Herdr panes
 # inherit the Herdr server's environment, not the caller's).
@@ -681,6 +681,15 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
         computer_settings = computer.settings(computer_apps)
     quota_result = None
     provider = profile.get("kind")
+    kiro_autonomous = provider == "kiro"
+    if kiro_autonomous:
+        args = profile.get("args", [])
+        incompatible = {"--v2", "--agent-engine", "--cloud", "--no-interactive", "--output-format",
+                        "--mode", "--legacy-ui", "--classic", "--trust-all-tools", "-a"}
+        if args[:1] != ["chat"] or "--v3" not in args or any(
+            arg.split("=", 1)[0] in incompatible for arg in args
+        ):
+            raise CrewError("Kiro requires a local `chat --v3` profile for Autonomous mode. Check config/agents.local.json.")
     if cfg.get("quota", {}).get("check_before_spawn", True) and provider in ("agy", "kiro"):
         quota_result = quota.read(provider, state_dir(), ttl=cfg.get("quota", {}).get("cache_seconds", 60))
         if quota.exhausted(quota_result, profile.get("quota_group")):
@@ -760,7 +769,9 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
         started = start_worker(task, profile)
     except CrewError as error:
         task.pop("starter_pid", None)
-        task["phase"] = "blocked" if error.code == "agent_not_ready" else "failed"
+        task["phase"] = "failed"
+        if error.code == "agent_not_ready":
+            task["phase"] = "awaiting-autonomy" if kiro_autonomous else "blocked"
         task["error"] = str(error)
         save(task)
         if task["phase"] == "failed":
@@ -770,6 +781,12 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
         return task  # startup dialog (trust/sign-in); the watcher will report it
     task["seq"] = (started.get("agent") or {}).get("completion_seq")
     task.pop("starter_pid", None)
+    if kiro_autonomous:
+        task["phase"] = "awaiting-autonomy"
+        save(task)
+        if autowatch:
+            ensure_watcher()
+        return task
     try:
         prompt(task, kickoff(task))
     except (CrewError, OSError) as error:
@@ -781,7 +798,29 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
     return task
 
 
+def kiro_start_instructions(task: dict) -> str:
+    return (
+        f"In tab {task_tab(task)}, run /autonomous on and confirm Kiro enabled it. "
+        f"Then run crew start-kiro {task['id']} to send the brief."
+    )
+
+
+def start_kiro(tid: str) -> dict:
+    """Send the brief after the owner confirms Autonomous in the worker tab."""
+    require_herdr()
+    with state_lock():
+        task = load(tid)
+        if task["phase"] != "awaiting-autonomy":
+            raise CrewError(f"{tid} is not waiting for Kiro Autonomous mode.")
+        task["phase"] = "starting"
+        task.pop("error", None)
+        prompt(task, kickoff(task))
+        return task
+
+
 def prompt(task: dict, text: str) -> None:
+    if task["phase"] == "awaiting-autonomy":
+        raise CrewError(kiro_start_instructions(task))
     if task["phase"] in ("closed", "cleanup-pending"):
         raise CrewError(f"{task['id']} is {task['phase']}.")
     try:
@@ -872,6 +911,14 @@ def _check_cleanup_inputs(task: dict, rows: list[dict], *, force: bool) -> None:
             raise CrewError(f"{task['id']} has uncommitted changes in {task['worktree']}. Commit them, or use --force to discard.")
         crew_dir = Path(task["worktree"]) / ".crew"
         require_local_crew_dir(crew_dir)
+        if not force:
+            ignored = git(task["worktree"], "ls-files", "--others", "--ignored", "--exclude-standard",
+                          "--directory", "--no-empty-directory", "--", ".", ":(top,exclude).crew")
+            if ignored:
+                raise CrewError(
+                    "This worktree contains Git-ignored files outside .crew. "
+                    "Move files you want to keep, or use --force to discard them. Worktree kept."
+                )
         known = {f"{row['id']}.{suffix}" for row in rows for suffix in ("brief.md", "report.md", "settings.json")}
         if task.get("computer_apps"):
             known.add("computer/.agents/mcp_config.json")
@@ -1053,8 +1100,11 @@ def summary(*, hours: int = 24, limit: int = 10) -> str:
             group, label = "Recently closed", "closed; no merge recorded"
         elif phase in ATTENTION_PHASES:
             group, label = "Needs attention", phase
-            detail = str(task.get("error") or ("Inspect the remaining worktree and retry cleanup."
-                         if phase == "cleanup-pending" else "Inspect the worker tab and task report."))[:240]
+            if phase == "awaiting-autonomy":
+                detail = kiro_start_instructions(task)
+            else:
+                detail = str(task.get("error") or ("Inspect the remaining worktree and retry cleanup."
+                             if phase == "cleanup-pending" else "Inspect the worker tab and task report."))[:240]
         elif phase == "reported" and task.get("kind") == "build" and task.get("review") and task.get("error"):
             group, label = "Needs attention", "review could not start"
             detail = str(task["error"])[:240]
@@ -1482,6 +1532,10 @@ def deliver(coordinator: str, agents: list[dict], cfg: dict, *, now: float | Non
             return False  # hold until the coordinator is free; never type into a busy turn
         herdr("agent", "prompt", coordinator, message)
 
+    # Delivery was acknowledged. Retire the outbox before recording diagnostics
+    # so a failed log write does not resend the accepted notice.
+    write_json(path, [])
+
     if wake.get("desktop_notification", True):
         try:
             last_text = normalized[-1].get("text", "")
@@ -1492,7 +1546,6 @@ def deliver(coordinator: str, agents: list[dict], cfg: dict, *, now: float | Non
     for item in normalized:
         record_event(item)
 
-    write_json(path, [])
     print(f"{time.strftime('%H:%M:%S')} woke coordinator:\n{message}", flush=True)
     return True
 
@@ -1714,6 +1767,8 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--no-review", action="store_true", help="skip the automatic AGY review of a build")
     s.add_argument("--computer-app", action="append", default=[], metavar="BUNDLE_ID",
                    help="allow native Mac Computer Use for this AGY test; repeat for each app")
+    k = sub.add_parser("start-kiro", help="send a Kiro worker its brief after enabling Autonomous in its tab")
+    k.add_argument("id")
     m = sub.add_parser("send", help="message a worker (follow-up, fix request, answer)")
     m.add_argument("id")
     m.add_argument("text")
@@ -1763,9 +1818,15 @@ def main(argv=None) -> int:
             if watcher_pid() and bound != os.environ.get("HERDR_PANE_ID"):
                 print(f"note: the running watcher wakes pane {bound}, not this one. If this pane is the "
                       "coordinator now, run `crew rebind`.")
-            print("End your turn now; the watcher messages you when it finishes.")
+            if task["phase"] == "awaiting-autonomy":
+                print(kiro_start_instructions(task))
+            else:
+                print("End your turn now; the watcher messages you when it finishes.")
             if task.get("quota", {}).get("status") == "unknown":
                 print("note: " + quota.describe(task["quota"]))
+        elif args.command == "start-kiro":
+            start_kiro(args.id)
+            print(f"{args.id}: Kiro brief sent")
         elif args.command == "send":
             send(args.id, args.text)
             print(f"sent to {args.id}")

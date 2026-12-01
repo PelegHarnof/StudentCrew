@@ -10,7 +10,6 @@ import json
 import math
 import os
 from pathlib import Path
-import re
 import sqlite3
 import subprocess
 import sys
@@ -153,33 +152,6 @@ def fetch_agy():
     return parse_agy(json.loads(result.stdout))
 
 
-def parse_kiro_cli(text):
-    text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", text)
-    balance = re.search(r"Credits\s*\(\s*([\d,.]+)\s+of\s+([\d,.]+)\s+covered in plan\s*\)", text, re.I)
-    reset = re.search(r"resets on\s+(\d{4}-\d{2}-\d{2})", text, re.I)
-    if not balance or not reset:
-        raise QuotaError("Kiro usage format unrecognized")
-    used, limit = (float(value.replace(",", "")) for value in balance.groups())
-    return parse_kiro({"usageBreakdownList": [{"resourceType": "CREDIT", "currentUsageWithPrecision": used,
-        "usageLimitWithPrecision": limit}], "nextDateReset": datetime.fromisoformat(reset[1]).replace(tzinfo=timezone.utc).timestamp()})
-
-
-def fetch_kiro_with_fallback():
-    try:
-        return fetch_kiro()
-    except Exception:
-        # Only invoke a slash command in an explicitly supported V2 engine.
-        # V3 may treat /usage as an ordinary model prompt. Never retry there.
-        help_result = subprocess.run(["kiro-cli", "chat", "--help"], capture_output=True, text=True, timeout=5)
-        if help_result.returncode or not re.search(r"(?m)^\s+--v2\s*$", help_result.stdout):
-            raise QuotaError("Kiro API unavailable and CLI has no explicit V2 usage mode") from None
-        result = subprocess.run(["kiro-cli", "chat", "--no-interactive", "/usage", "--v2"],
-                                capture_output=True, text=True, encoding="utf-8", timeout=20)
-        if result.returncode:
-            raise QuotaError("Kiro V2 usage command unavailable; check CLI login") from None
-        return parse_kiro_cli(result.stdout + "\n" + result.stderr)
-
-
 def read(provider, state, *, refresh=False, ttl=60):
     path = Path(state) / f"quota-{provider}.json"
     now = time.time()
@@ -195,7 +167,7 @@ def read(provider, state, *, refresh=False, ttl=60):
     try:
         if provider not in ("agy", "kiro"):
             raise QuotaError("Unsupported quota provider")
-        result["windows"] = (fetch_agy if provider == "agy" else fetch_kiro_with_fallback)()
+        result["windows"] = (fetch_agy if provider == "agy" else fetch_kiro)()
         result["status"] = "known"
     except QuotaError as error:
         result["reason"] = str(error)

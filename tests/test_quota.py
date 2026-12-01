@@ -98,21 +98,15 @@ def test_authenticated_redirect_is_never_followed():
         quota.NoRedirect().redirect_request(None, None, 302, "redirect", {}, "https://untrusted.example/")
 
 
-def test_kiro_cli_fallback_is_explicit_v2_and_never_plain_chat(monkeypatch):
-    from types import SimpleNamespace
-    calls = []
-    monkeypatch.setattr(quota, "fetch_kiro", lambda: (_ for _ in ()).throw(quota.QuotaError("unavailable")))
-    def run(args, **kwargs):
-        calls.append(args)
-        if "--help" in args:
-            return SimpleNamespace(returncode=0, stdout="  --v2\n    Use V2 engine\n")
-        assert args == ["kiro-cli", "chat", "--no-interactive", "/usage", "--v2"]
-        return SimpleNamespace(returncode=0, stdout="Estimated Usage | resets on 2033-05-18\nCredits (24.50 of 1,000 covered in plan), 2.45%", stderr="")
-    monkeypatch.setattr(quota.subprocess, "run", run)
-    assert quota.fetch_kiro_with_fallback()[0]["remaining"] == 975.5
-    assert len(calls) == 2
-    calls.clear()
-    monkeypatch.setattr(quota.subprocess, "run", lambda args, **kwargs: calls.append(args) or SimpleNamespace(returncode=0, stdout="--v3"))
-    with pytest.raises(quota.QuotaError, match="explicit V2"):
-        quota.fetch_kiro_with_fallback()
-    assert len(calls) == 1
+def test_unavailable_kiro_balance_does_not_launch_chat(tmp_path, monkeypatch):
+    def unavailable():
+        raise quota.QuotaError("Kiro CLI login database unavailable")
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("quota check started a Kiro process")
+
+    monkeypatch.setattr(quota, "fetch_kiro", unavailable)
+    monkeypatch.setattr(quota.subprocess, "run", unexpected)
+    result = quota.read("kiro", tmp_path)
+    assert result["status"] == "unknown"
+    assert result["windows"] == []

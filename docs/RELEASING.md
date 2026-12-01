@@ -52,7 +52,6 @@ Retain [upstream pins and notices](../third_party/README.md). Neither the
 proprietary Computer Use controller nor provider credentials belong in an
 artifact. Keep runtime prerequisites and MIT adaptation credits distinct.
 
-Changing repository visibility, creating a tag/release or publishing a package
-requires the owner's explicit instruction. Preparation does not authorize those
+Changing repository visibility or publishing a release requires owner approval. Preparation does not authorize those
 actions. Do not automate publishing from a pull request or from an unreviewed
 branch. No PyPI publication is part of the current distribution plan.

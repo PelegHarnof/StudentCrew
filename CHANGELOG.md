@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 ### Added
 
@@ -23,10 +23,17 @@
 
 ### Changed
 
+- Kiro workers use CLI V3 and wait for local Autonomous mode before receiving their brief.
+- The README leads with setup and links to Computer Use and permission details.
+
 - Default AGY worker and reviewer profiles use Gemini 4 Hydrogen (High) after
   Google retired Gemini 3.8 Flash.
 
 ### Fixed
+
+- Protect Git-ignored local files during ordinary worktree cleanup.
+- Preserve accepted notification delivery when a local event log write fails.
+- Discover running Mac development builds and require a fresh app state after a locked-screen response.
 
 - Premature missing-report notices when AGY is temporarily idle during background
   work; final reports now have a grace period and can recover late.
@@ -45,14 +52,4 @@
 - AGY trust updates preserve symlinked settings. Catch-up flags builds whose
   automatic review failed to start.
 
-### Validation
-
-Live evidence includes draft preservation, unattended wake-up, native queue
-restart/recovery, Kiro/AGY allowance reads, Calculator and an iOS Simulator app
-through Xcode Device Hub. A full interactive coordinator restart, the original
-paired-scout scenario after the fix, physical-phone app flows and clean-machine
-installs remain unverified live. [Detailed evidence](docs/LIVE_RESULTS.md).
-
-No release or tag has been published by this preparation. The source package
-currently identifies itself as `0.2.0`; choose the release version deliberately
-when following the [release guide](docs/RELEASING.md).
+See the [validation guide](docs/LIVE_RESULTS.md) for platform coverage.
