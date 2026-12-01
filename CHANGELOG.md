@@ -23,7 +23,7 @@
 
 ### Changed
 
-- Kiro workers use CLI V3 and wait for local Autonomous mode before receiving their brief.
+- Kiro workers use CLI V3 with Claude Opus 5.5 at XHigh effort, one-session workspace trust, and the existing Trust All Tools behavior.
 - The README leads with setup and links to Computer Use and permission details.
 
 - Default AGY worker and reviewer profiles use Gemini 4 Hydrogen (High) after

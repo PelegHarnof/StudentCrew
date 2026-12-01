@@ -30,14 +30,13 @@ preservation was added cannot be reconstructed automatically.
 ./bin/crew spawn login-fix --agent kiro --kind build \
   --repo /absolute/path/to/app \
   --task 'Fix the login failure, verify it, and write your final report.'
-# In the Kiro tab, run /autonomous on. After Kiro confirms it, return here.
-./bin/crew start-kiro login-fix
 ./bin/crew send login-fix 'Also cover the expired-session case.'
 ./bin/crew report login-fix
 ```
 
 Kinds available for direct dispatch are `build`, `scout` and `test`. Build review
-is automatic by default. For Kiro, clear any sign-in or workspace prompts before enabling Autonomous. `--task-file` accepts a written brief instead of
+is automatic by default. The worker gets its brief as soon as Herdr reports it
+ready. `--task-file` accepts a written brief instead of
 `--task`. `--base` selects the starting commit and `--target` records the branch
 for an approved merge. Task IDs are permanent, including after cleanup.
 

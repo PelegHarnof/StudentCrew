@@ -24,9 +24,9 @@ source and wheel contents, license notices, and Git history for common secrets.
 - Allowance checks used provider-reported balances. The current Kiro reader
   reports an unknown balance when the existing CLI identity is unavailable.
 
-The new Kiro V3 Autonomous handoff has fixture coverage and was checked against
-Kiro CLI 3.8.0 help and documentation. It needs a signed-in live worker run to
-verify the full handoff. Clean installs, a full interactive Herdr restart,
+The Kiro V3 launch arguments and automatic brief delivery have fixture
+coverage. Kiro CLI 3.8.0 help confirms the configured flags. A signed-in
+live worker run is needed to verify the updated profile end to end. Clean installs, a full interactive Herdr restart,
 paired physical iPhone app flows, and live Linux and Windows agent workflows
 are separate from this coverage.
 

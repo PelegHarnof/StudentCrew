@@ -1,6 +1,6 @@
 # Routing rules
 
-Read these before every `crew spawn`. Pick the best-fitting rule; if none fits, use the default. The captain can override any task by naming an agent. Kiro defaults to Claude Opus 5.5 in a local V3 session with Autonomous mode enabled by the owner.
+Read these before every `crew spawn`. Pick the best-fitting rule; if none fits, use the default. The captain can override any task by naming an agent. Kiro defaults to Claude Opus 5.5 at XHigh effort in a trusted local V3 worker session.
 
 | When the task is… | Use | Why |
 | --- | --- | --- |

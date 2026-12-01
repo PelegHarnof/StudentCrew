@@ -380,7 +380,7 @@ def check_tool(key: str, label: str, command: str, plat: Platform, search_path: 
     if key == "kiro":
         version = re.search(r"\b(\d+)\.\d+\.\d+\b", finding.version)
         if not version or int(version[1]) < 3:
-            problems.append("Kiro CLI 3 or newer is required for StudentCrew's V3 Autonomous handoff.")
+            problems.append("Kiro CLI 3 or newer is required for StudentCrew's V3 worker profile.")
     if problems:
         finding.status = "incompatible"
         finding.problems += problems
