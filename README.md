@@ -34,7 +34,7 @@ Use is experimental. See [validation and open gaps](docs/LIVE_RESULTS.md).
 | --- | --- |
 | One coordinator, visible workers | Codex dispatches Kiro or AGY into separate Herdr tabs and Git worktrees. Opening this folder alone does not activate the coordinator workflow. |
 | Automatic build review | A fresh AGY session reviews each build by default. Workers leave reports; you approve merges. |
-| Updates while you type or step away | Worker notices use a separate authenticated Codex queue. Your unfinished input stays unsent; failed deliveries remain queued. [Details](docs/NOTIFICATIONS.md). |
+| Updates while you step away | The coordinator brings back results and decisions when workers finish. |
 | Kiro and AGY allowance checks | Built-in readers show remaining credits/windows and reset times. Known exhaustion blocks that dispatch; unknown usage stays unknown. **CodexBar is not required.** [Details](docs/QUOTAS.md). |
 | Native Mac app QA with AGY | Use the installed OpenAI Computer Use controller for selected apps, including Simulator or Xcode Device Hub. AGY supplies reasoning; the bridge starts no Codex model. [Scope and setup](docs/COMPUTER_USE.md). |
 | Catch up after being away | Ask “catch me up.” The coordinator reads local task summaries, reports, decisions and recent completions without consuming notifications. [Commands](docs/CLI.md). |
@@ -103,11 +103,8 @@ macOS testing needs the installed OpenAI controller and signed launcher; verify
 availability with `./bin/crew computer doctor`. This uses one general desktop
 adapter, with no Playwright or mobile-specific MCP requirement.
 
-**Live-tested:** Calculator input/results, and an iOS 27 SwiftUI app's button/reset
-flow through Xcode 27 Device Hub. Device Hub can also interact with a paired
-physical iPhone where Apple's requirements allow it; a physical-phone app flow
-has not been verified here. The adapter is third-party interoperability, not an
-official OpenAI integration. [Requirements, app scope and limits](docs/COMPUTER_USE.md).
+The [Computer Use guide](docs/COMPUTER_USE.md) covers Mac apps, Simulator, and
+Xcode Device Hub setup for a paired iPhone.
 
 ## Permissions and local data
 
@@ -160,8 +157,6 @@ provider login and spends no model allowance. Live checks are separate.
   for the single coordinator and visible crew, plus the setup detect/plan/consent
   approach. [no-mistakes](https://github.com/kunchenguid/no-mistakes) informed the
   validation workflow. StudentCrew is an independent, narrower implementation.
-- **Keli Wen — [agy-staff](https://github.com/keli-wen/agy-staff):** inspiration
-  for delegating research, implementation and review to Antigravity.
 - **[Herdr](https://github.com/herdrdev/herdr) and its contributors:** the terminal
   runtime, agent detection, lifecycle state and messaging that StudentCrew uses.
 - **Peter Steinberger and the [CodexBar](https://github.com/steipete/CodexBar)
