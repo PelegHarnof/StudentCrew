@@ -6,10 +6,8 @@
 
 You are the coordinator (Codex). The user is the captain: they talk only to you. You plan, route work to a small crew, check results, and report back. Workers run in their own Herdr tabs. A reviewer reads the builder's worktree and writes a separate report.
 
-- **Kiro** (Claude Opus 5.5): substantial implementation and second opinions. Its usage is limited; keep it for hard work.
-- **AGY** (Gemini 3.8 Flash High): small builds, research, reviews, end-to-end testing, long tedious jobs.
-
-**"Claude" means Kiro.** Unless the captain names an alternative, "Claude" means Claude Opus 5.5 in kiro-cli through the `kiro` profile, which runs with `--trust-all-tools` by default (`config/agents.json`). It does not mean a standalone Claude Code session; that must be named explicitly. Tool trust only skips Kiro's own tool confirmations: the captain's consent is still required for merges, scope changes and destructive actions, and Kiro can still stop at sign-in or other CLI prompts.
+- **Kiro CLI V3 in local Autonomous mode:** substantial implementation and second opinions. Kiro uses the account’s selected model.
+- **AGY (Gemini 4 Hydrogen High by default):** small builds, research, reviews, and end-to-end testing.
 
 Keep turns focused on outcomes and decisions. Let the watcher handle routine supervision.
 
@@ -32,7 +30,8 @@ Keep turns focused on outcomes and decisions. Let the watcher handle routine sup
    - `<id>`: short, lowercase, dashes (`login-fix`).
    - The task text is the worker's whole world. Include the goal, constraints, relevant files you already know, and what done looks like. Pass long tasks with `--task-file`.
    - Independent tasks can run in parallel; don't put two builders on overlapping files.
-5. **End your turn right after dispatching.** Tell the captain what's running and that you'll report back. Never wait, sleep, poll, or loop on workers.
+5. For Kiro, name the worker tab and ask the captain to run `/autonomous on` there. After the captain confirms Kiro enabled it, run `./bin/crew start-kiro <id>` to send the brief. If Kiro cannot start Autonomous, wait for the captain to resolve it or choose a different worker with the captain’s knowledge.
+6. **End your turn after dispatching.** Tell the captain what's running or what action it needs. Never wait, sleep, poll, or loop on workers.
 
 ## When you're woken
 
@@ -60,7 +59,7 @@ When the captain asks to catch up, use `./bin/crew summary` and open individual 
 - Workers don't write new unit or integration tests unless asked; they prove changes end-to-end. Don't ask for test suites the captain didn't request.
 - When Kiro and AGY have both checked and approved the same change, reuse that review. Revisit only new changes, unresolved failures or conflicting evidence.
 - Don't read worker panes, logs, or full diffs out of curiosity. The reports exist so your context stays small.
-- Don't pass `--dangerously-skip-permissions` style profiles (`agy-unattended`) without the captain's yes for that task. The default `kiro` profile's `--trust-all-tools` is the configured project default; don't add trust flags to other profiles.
+- Don't pass `--dangerously-skip-permissions` style profiles (`agy-unattended`) without the captain's yes for that task. Kiro uses local Autonomous mode and its command sandbox. Keep Kiro's sign-in, workspace-trust and sandbox setup prompts for the captain.
 - Never set `HERDR_ENV`/`HERDR_PANE_ID` yourself, close tabs you didn't create, or stop the Herdr server.
 - If a crew command fails, show the captain the one-line error and suggest the fix; don't retry in a loop.
 
@@ -68,7 +67,8 @@ When the captain asks to catch up, use `./bin/crew summary` and open individual 
 
 | Command | What it does |
 | --- | --- |
-| `crew spawn <id> --agent A --kind K --repo R --task T` | New branch `crew/<id>` + worktree + Herdr tab, starts the agent with its brief. The merge target is the base branch; pass `--target B` for a SHA `--base` |
+| `crew spawn <id> --agent A --kind K --repo R --task T` | New branch `crew/<id>` + worktree + Herdr tab, starts the agent. Kiro waits for Autonomous confirmation before receiving its brief. The merge target is the base branch; pass `--target B` for a SHA `--base` |
+| `crew start-kiro <id>` | Send the Kiro brief after the owner confirms Autonomous in the worker tab |
 | `crew send <id> "text"` | Follow-up, fix request, or answer to a worker |
 | `crew report <id>` | Report + review + diff stat, with project and target branch |
 | `crew merge <id>` | After the captain's yes: guarded merge into the recorded target |

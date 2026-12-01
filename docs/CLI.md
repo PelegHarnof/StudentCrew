@@ -30,12 +30,14 @@ preservation was added cannot be reconstructed automatically.
 ./bin/crew spawn login-fix --agent kiro --kind build \
   --repo /absolute/path/to/app \
   --task 'Fix the login failure, verify it, and write your final report.'
+# In the Kiro tab, run /autonomous on. After Kiro confirms it, return here.
+./bin/crew start-kiro login-fix
 ./bin/crew send login-fix 'Also cover the expired-session case.'
 ./bin/crew report login-fix
 ```
 
 Kinds available for direct dispatch are `build`, `scout` and `test`. Build review
-is automatic by default. `--task-file` accepts a written brief instead of
+is automatic by default. For Kiro, clear any sign-in or workspace prompts before enabling Autonomous. `--task-file` accepts a written brief instead of
 `--task`. `--base` selects the starting commit and `--target` records the branch
 for an approved merge. Task IDs are permanent, including after cleanup.
 
@@ -43,7 +45,7 @@ For native app tests, add `--computer-app <bundle-id>` to an AGY `test` dispatch
 Repeat it for each authorized app. [Computer Use](COMPUTER_USE.md) explains
 requirements, unattended permissions and example flows.
 
-Merge after the owner approves.
+Review the final diff and the available worker reports, then merge after the owner approves. The coordinator is responsible for collecting that approval.
 
 ```sh
 ./bin/crew merge login-fix
@@ -52,7 +54,7 @@ Merge after the owner approves.
 `merge` checks the recorded target and project cleanliness. When you're finished
 with the task, optionally run `./bin/crew done login-fix`. It stops the workers,
 saves their final briefs and reports, then removes the worktree. Branches with
-commits are kept by default. Save extra evidence before cleanup. [Preservation and cleanup](PRESERVATION.md).
+commits are kept by default. Cleanup stops if uncommitted work, Git-ignored files outside `.crew`, or extra task evidence would be removed. [Preservation and cleanup](PRESERVATION.md).
 
 The watcher starts on dispatch. Run `crew rebind` inside the coordinator that
 should receive pending notices after a restart.

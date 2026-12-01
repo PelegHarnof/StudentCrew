@@ -11,12 +11,11 @@ No CodexBar app, Swift build, Homebrew package or new login is required.
 
 - Kiro: reads the existing CLI identity from SQLite in read-only mode and calls
   its regional GetUsageLimits endpoint. Redirects are refused and credentials
-  never enter task records or output. If that path is unavailable, the reader
-  checks CLI help and explicitly runs the V2 built-in `/usage` command. It never
-  sends `/usage` to V3 as an ordinary model prompt. The reader implements no token
-  refresh or billing-setting changes; the CLI fallback uses the installed CLI's
-  normal authentication. The display covers included credits, not permission to
-  spend paid overage. Ambiguous bonus accounting is unknown.
+  never enter task records or output. If the reader cannot establish the
+  balance, StudentCrew shows `unknown`. Type `/usage` in your Kiro V3 tab to
+  see Kiro’s own balance. StudentCrew does not start a Kiro chat for a quota
+  check. The display covers included credits. Ambiguous bonus accounting is
+  reported as unknown.
 - AGY: runs `agy -p /usage --output-format json`, a structured usage command,
   and reads group/window balances. This does not run a model turn. The default
   Gemini profile uses the exact `Gemini Models` quota group. Custom models must

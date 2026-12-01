@@ -8,8 +8,7 @@ StudentCrew includes its own narrow Python adaptations.
 
 - [CodexBar](https://github.com/steipete/CodexBar/tree/897bff31731bb4b21b105f6e8bf4c32a8a8bf095),
   Peter Steinberger: Kiro SQLite identity discovery, GetUsageLimits request and
-  included/overage accounting, explicitly selected V2 usage fallback, and AGY
-  structured usage groups/buckets. Adapted in `src/student_crew/quota.py`.
+  included/overage accounting, and AGY structured usage groups/buckets. Adapted in `src/student_crew/quota.py`.
   See [CodexBar-LICENSE](CodexBar-LICENSE).
 - [claude-codex-computer-use](https://github.com/songkeys/claude-codex-computer-use/tree/df69c90d0d93919286a5ec6269a2f7700dc62faa),
   Songkeys: signed Codex launcher discovery, launching the installed native
@@ -33,4 +32,4 @@ practices. These projects informed the design.
 [Herdr](https://github.com/herdrdev/herdr) is a separately installed Apache-2.0
 terminal runtime; its source is not bundled here. Codex, Kiro CLI and AGY are
 separate installed products with their own accounts, terms and licensing. The
-[README credits](../README.md#credits-and-license) identify the respective projects.
+[README credits](../README.md#credits) identify the respective projects.

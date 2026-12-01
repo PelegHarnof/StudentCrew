@@ -51,6 +51,8 @@ def check(profile_name: str, repo: Path) -> dict:
         result["start_seconds"] = round(time.time() - started, 1)
         result["seq_before"] = info.get("completion_seq")
         target = repo / f"{profile_name}.txt"
+        if profile["kind"] == "kiro":
+            input(f"Enable /autonomous on in tab live:{profile_name}, then press Enter here after Kiro confirms it: ")
         started = time.time()
         waited = crew.herdr("agent", "prompt", name,
                             f"Create a file named {target.name} in the current directory containing exactly OK. "

@@ -4,9 +4,7 @@ StudentCrew coordinates external coding agents. Their tools can read files, run 
 
 ## Supported versions
 
-StudentCrew is an early source-checkout project with no published release series.
-Security fixes target `main`; feature branches and older commits do not have a
-separate maintenance policy. Check the latest default branch when reporting.
+Security fixes target `main`. Use the latest default branch when reporting.
 
 ## Reporting a vulnerability
 
@@ -19,13 +17,13 @@ Never put credentials, tokens or private data in an issue, pull request or repor
 
 ## Defaults to be aware of
 
-- The `kiro` profile runs with `--trust-all-tools`, so Kiro runs commands and edits files without per-tool confirmation. To restore approvals, override the profile in `config/agents.local.json` (see the README).
+- The `kiro` profile starts a local V3 session. The owner enables Autonomous in the worker tab before the task is sent. Kiro requires its command sandbox for Autonomous. Kiro’s built-in file tools and remote MCP servers have separate permission rules. [Kiro setup](docs/CONFIGURATION.md#kiro-autonomous-mode).
 - AGY keeps its tool approvals. StudentCrew registers each exact crew worktree as a trusted AGY folder; this skips only the folder-trust dialog ([details](docs/AGY_TRUST.md)). The `agy-unattended` profile skips tool approvals and should be used only with explicit consent per task.
 - Codex keeps its own sandbox.
 - Notifications default to Codex's message queue through an authenticated loopback connection dedicated to this coordinator. The launcher keeps its random token in a temporary private file and removes it when the coordinator exits. Delivery failures remain queued; there is no fallback to typing into the terminal. An explicit legacy `wake.mode: herdr` setting still types into the input. Unattended wake-up and owner-confirmed draft preservation passed live; [validation scope](docs/LIVE_RESULTS.md) records remaining gaps.
 - Kiro allowance checks read existing CLI credentials in read-only mode and send
-  usage requests only to allowlisted regional endpoints, refusing redirects. A
-  guarded V2 CLI fallback uses the CLI's normal authentication. AGY uses its
+  usage requests only to allowlisted regional endpoints, refusing redirects.
+  When a balance is unknown, check `/usage` in your Kiro tab. AGY uses its
   built-in structured usage command. Only normalized balances are cached; tokens
   and account identity are not. These checks are not a hard billing cap.
 - Native Computer Use is opt-in for selected AGY test apps. The adapter accepts

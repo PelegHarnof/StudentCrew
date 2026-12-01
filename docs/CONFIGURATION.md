@@ -4,7 +4,8 @@ The defaults are [config/agents.json](../config/agents.json). Routing is written
 in [config/routes.md](../config/routes.md); task briefs use [prompts/](../prompts).
 Both AGY profiles default to Gemini 4 Hydrogen (High). Run `agy models` to
 list the model IDs available to your signed-in account before overriding a
-profile.
+profile. StudentCrew delegates through Google’s official CLI. See
+[Antigravity’s delegation guidance](https://antigravity.google/docs/faq/#can-i-use-antigravity-cli-headless-mode-from-another-harness-or-share-accounts).
 
 ## Personal overrides
 
@@ -18,7 +19,7 @@ For example:
   "agents": {
     "kiro": {
       "kind": "kiro",
-      "args": ["chat", "--model", "claude-opus-5.5"],
+      "args": ["chat", "--v3", "--effort", "high"],
       "start_timeout_ms": 60000
     }
   },
@@ -27,17 +28,27 @@ For example:
 }
 ```
 
-This Kiro override restores per-tool approvals by leaving out
-`--trust-all-tools`. Supply a model available to your account. Custom AGY profiles
-need the exact `quota_group` from `crew quota` to apply exhaustion checks to that
-group; StudentCrew does not infer which allowance a model consumes.
+The example changes Kiro's initial effort while retaining the V3 launch. Custom
+AGY profiles need the exact `quota_group` from `crew quota`.
+
+## Kiro Autonomous mode
+
+StudentCrew opens Kiro CLI 3 in a local V3 tab. Complete any sign-in or workspace
+prompt, then enter `/autonomous on`. After Kiro confirms it is active, tell the
+coordinator or run `./bin/crew start-kiro <id>` from a Herdr shell. Until that
+step, StudentCrew holds the task brief. If Kiro reports it cannot enable its
+sandbox, address the prerequisite in Kiro before starting the task.
+
+Kiro’s command sandbox covers agent shell commands and their child processes.
+Built-in file tools and remote MCP servers follow Kiro’s own permissions.
+See [Kiro’s Autonomous command](https://kiro.dev/docs/cli/reference/slash-commands/#autonomous).
 
 ## Default permissions
 
 | Component | Default behavior |
 | --- | --- |
 | Codex coordinator | Keeps its own sandbox and approval controls. Worktree or Herdr socket access may need a grant there. |
-| Kiro | Uses `--trust-all-tools`. Its first confirmation can still require action in its tab; StudentCrew does not reliably detect that screen. |
+| Kiro | Local V3 session with Autonomous enabled by the owner before the task is sent. |
 | AGY | Keeps tool approvals. Exact crew worktrees are added to folder trust; this does not change tool permissions. |
 | `agy-unattended` | Skips AGY tool approvals; use only for a task explicitly authorized to run that way. |
 | Native Computer Use | Available only on selected AGY test tasks, with explicit app bundle IDs and finite budgets. It is not an OS sandbox for the worker. |
@@ -64,3 +75,11 @@ the default. [Notifications](NOTIFICATIONS.md) covers binding and recovery.
 The coordinator launcher manages its own temporary Codex connection credentials;
 do not copy them into configuration. [Preservation](PRESERVATION.md) and
 [quota readers](QUOTAS.md) describe their separate storage and limits.
+
+## Local data
+
+Task records, allowance caches, and report archives stay in the checkout's
+Git-ignored `state/` directory. Worker worktrees default to
+`~/.studentcrew/worktrees`. Move screenshots and other evidence to a location
+you choose before cleanup. Worker prompts and app test results can reach the
+selected provider. [Storage and cleanup](PRESERVATION.md) · [Security](../SECURITY.md)
