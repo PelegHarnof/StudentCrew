@@ -16,6 +16,8 @@ source and wheel contents, license notices, and Git history for common secrets.
 
 - A builder completed a task, an Antigravity worker reviewed it in a separate
   tab, and the coordinator merged the approved change.
+- Antigravity CLI 1.5.21 displayed Auto mode with the packaged launch flags.
+  This startup check sent no model prompt.
 - Worker reports woke the coordinator without submitting its unfinished draft.
   A separate local-server test verified retaining notices through a connection
   failure and delivering them after rebinding.
@@ -26,8 +28,8 @@ source and wheel contents, license notices, and Git history for common secrets.
 
 The Kiro V3 launch arguments and automatic brief delivery have fixture
 coverage. Kiro CLI 3.8.0 help confirms the configured flags. A signed-in
-live worker run is needed to verify the updated profile end to end. Clean installs, a full interactive Herdr restart,
-paired physical iPhone app flows, and live Linux and Windows agent workflows
-are separate from this coverage.
+live worker run is needed to verify the updated profile end to end. Clean
+installs, a full interactive Herdr restart, paired physical iPhone app flows,
+and live Linux and Windows agent workflows remain outside this coverage.
 
 [Setup](SETUP.md) · [Computer Use](COMPUTER_USE.md) · [CI workflow](../.github/workflows/ci.yml)

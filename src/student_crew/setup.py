@@ -2,7 +2,7 @@
 asked, install the missing ones from their official sources.
 
     ./bin/setup                  local inspection and a plan; changes nothing
-    ./bin/setup --install        show the plan, ask once, install, then recheck
+    ./bin/setup --install        show the plan, ask before installing, then recheck
     ./bin/setup --install --yes  accept the shown plan without asking
 
 Run through bin/setup (macOS, Linux, WSL) or bin\\setup.cmd / bin\\setup.ps1 (native
@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, field
-import json
 import os
 from pathlib import Path
 import platform
@@ -25,6 +24,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
+
+from .config import load_config as read_config
 
 ROOT = Path(__file__).resolve().parents[2]
 PROBE_TIMEOUT = 15
@@ -254,13 +255,7 @@ TOOLS = (("git", "Git", "git"), ("herdr", "Herdr", "herdr"), ("codex", "Codex CL
 
 
 def load_config() -> dict:
-    base = json.loads((ROOT / "config" / "agents.json").read_text(encoding="utf-8"))
-    local = ROOT / "config" / "agents.local.json"
-    if local.is_file():
-        extra = json.loads(local.read_text(encoding="utf-8"))
-        base["agents"] = {**base.get("agents", {}), **extra.pop("agents", {})}
-        base.update(extra)
-    return base
+    return read_config(ROOT / "config")
 
 
 def profile_flags(cfg: dict, kind: str):

@@ -14,7 +14,7 @@ You need the repository files first. Clone them with Git (`git clone https://git
 | Native Windows (experimental) | `bin\setup.cmd` (or `bin\setup.ps1`) | `bin\setup.cmd --install` |
 
 - **Default:** local inspection and a plan. No downloads, installs, settings or profile writes, sign-in or model requests. It does not start Herdr, and on macOS it never runs Apple's `/usr/bin/git` or `/usr/bin/python3` stubs, which would open the Command Line Tools installer.
-- **`--install`:** shows the exact commands, sources and effects, asks once, runs only those steps, then checks again with a refreshed PATH. It reports what installed, what failed, and what is still manual. Completed installs are kept, so you can fix a failure and run it again.
+- **`--install`:** shows the exact commands, sources and effects and asks before installing. On macOS, Linux and WSL, missing Python is a separate first step with its own confirmation. Setup rechecks with a refreshed PATH. It reports what installed, what failed, and what is still manual. Completed installs are kept, so you can fix a failure and run it again.
 - **`--install --yes`:** accepts the shown plan without asking. `--yes` on its own is refused; it never turns a check into an install. Neither flag skips your OS password, a Windows administrator prompt or a vendor sign-in.
 
 The entry points work before Python is installed. They choose a Python 3.11 or newer the same way every launcher does (`bin/_python.sh`, `bin\_python.cmd`): `CREW_PYTHON` if set, then `python3`, `python3.14` … `python3.11`, then `python`. On Windows the order is the `py` launcher, then `python.exe`. A `python3` that is too old is skipped instead of hiding a newer versioned one. `bin/crew`, `bin/live-check` and the watcher all use the interpreter selected this way. The Microsoft Store `python.exe` aliases are never run.
@@ -28,7 +28,7 @@ The entry points work before Python is installed. They choose a Python 3.11 or n
 | Herdr | `herdr` | `agent start --kind` lists the configured agent kinds. `tab create` has `--cwd --label --no-focus --env`. Cleanup uses `pane process-info --pane`. |
 | Codex CLI | `codex` | `--remote`, `--remote-auth-token-env`; `app-server --listen --ws-auth --ws-token-file`; `queue --thread --message --remote --remote-auth-token-env` for queued updates |
 | Kiro CLI 3 | `kiro-cli` | major version and the configured flags in `kiro-cli chat --help` |
-| Antigravity CLI | `agy` | the flags in your `agy` profile; `agy-unattended`'s extra flag is optional |
+| Antigravity CLI | `agy` | configured flags, including `--mode` for the packaged `agy` profile. Auto needs a supported CLI version, account and sandbox. See [model and permission settings](CONFIGURATION.md). |
 
 Each tool is reported as `ok`, `missing`, `broken` (found but does not run), `incompatible` (lacks a required option), `not-on-path` (installed in the vendor's default folder, which is not on PATH), `windows-binary` (WSL found the Windows copy) or `apple-stub`. Extra copies later on PATH are listed. Setup never overwrites a broken or incompatible tool; it tells you which copy is in the way and, when the path makes it obvious (inside `node_modules` or Homebrew's Cellar), which installer to update it with. Otherwise the owner is reported as unknown. Homebrew is optional and its absence is not an error.
 
