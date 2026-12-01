@@ -1,30 +1,40 @@
 # Native Mac app testing with AGY
 
-The experimental bridge connects AGY to the already-installed OpenAI macOS
-Computer Use controller. It uses the signed launcher technique from
-[Songkeys' MIT bridge](https://github.com/songkeys/claude-codex-computer-use), but adds per-task app selection,
-fresh-state checks and finite budgets. It does not start Codex chat/exec or a
-Codex model. AGY handles reasoning on its own allowance. A Codex coordinator still
-uses its allowance to dispatch and discuss results.
+StudentCrew uses [LCU](https://github.com/amontlabs/lcu) on Apple Silicon macOS
+to connect Antigravity to the installed ChatGPT Computer Use runtime. LCU
+handles the connection and Antigravity handles the test on its own allowance.
+The coordinator still uses its own allowance when you discuss or dispatch a
+task in Codex.
 
-The upstream technique and retained MIT notice are documented in
-[source acknowledgements](../third_party/README.md). The installed OpenAI
-applications are separate proprietary prerequisites and are not redistributed.
-This bridge is experimental third-party interoperability, not an official
-OpenAI integration or a promise of availability on every account or desktop app.
-
-## Use
+## Install and check
 
 In the ChatGPT desktop app on your Mac, select Codex and enable **Settings →
 Computer use → Any App**. Grant Screen Recording and Accessibility when
 macOS asks. Keep the Mac awake and unlocked while StudentCrew runs app tests.
 See [OpenAI’s Computer Use setup](https://learn.chatgpt.com/docs/computer-use#set-up-computer-use).
 
-Check that the controller starts.
+Download the Apple Silicon release archive and its matching SHA-256 file from
+[LCU releases](https://github.com/amontlabs/lcu/releases). StudentCrew was
+verified with LCU [v0.16.0](https://github.com/amontlabs/lcu/releases/tag/v0.16.0).
+Verify the checksum and extract the archive as described in
+[LCU's install guide](https://github.com/amontlabs/lcu/blob/v0.16.0/docs/INSTALLATION.md).
+From the extracted release directory, run:
+
+```sh
+./scripts/install.sh --runtime-only
+```
+
+Back in the StudentCrew checkout, check that LCU can connect:
 
 ```sh
 ./bin/crew computer doctor
 ```
+
+StudentCrew finds `lcu` on PATH or at `~/.local/share/lcu/current/bin/lcu`.
+Set `CREW_LCU` to the absolute executable path if you installed it elsewhere.
+The doctor checks tool discovery without a model prompt or an app action.
+
+## Test an app
 
 If StudentCrew cannot find a local development build, launch that build first.
 
@@ -50,12 +60,12 @@ This uses [AGY's workspace MCP discovery](https://antigravity.google/docs/settin
 Global MCP configuration and global approval defaults are not edited. Existing
 AGY MCP servers may also load; this bridge governs only its own tools.
 
-The worker observes app state, performs an action and observes again. The bridge
-exposes only known app tools with the selected bundle IDs. `list_apps` returns
-the task's app list, not recent app history. An exact native app-use consent may
-be accepted for an app already selected by the owner. Unknown forms, other apps
-and requests to change privacy settings are declined. OS permissions and the
-native controller's forbidden-app restrictions still apply.
+The worker observes app state, performs an action and observes again.
+StudentCrew exposes named tools bound to the selected bundle IDs and uses a
+fixed LCU operation for each one. `list_apps` returns the task's app list.
+For a recognized low-risk LCU approval for the exact app and operation,
+StudentCrew chooses **Allow once**. Other approval forms are declined. The
+runtime's forbidden-app rules and macOS privacy settings still apply.
 
 An idle controller is released after 60 seconds. The next action requires fresh
 state. Defaults are 1000 app calls and 8 hours per bridge process. Direct
@@ -63,10 +73,10 @@ state. Defaults are 1000 app calls and 8 hours per bridge process. Direct
 end that bridge session. A disconnected or timed-out action is never retried
 automatically, since it may already have happened.
 
-This is an app-scoping policy for the adapter, **not an OS sandbox for AGY**.
-Workers keep their existing shell/file permissions. The controller launches
-outside the Codex tool sandbox through its signed launcher. Its internal API
-can change; `computer doctor` verifies availability, not every app workflow.
+The app limit applies to StudentCrew's MCP tools. Antigravity keeps its
+configured shell and file permissions. LCU compatibility depends on your
+installed ChatGPT app version. Check the [validation record](LIVE_RESULTS.md)
+for verified flows.
 
 ## Simulator and physical iPhone
 

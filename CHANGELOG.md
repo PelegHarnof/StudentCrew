@@ -18,9 +18,8 @@
 - Immutable brief/report preservation before cleanup, capped at 128 MiB total
   and 256 KiB per file by default. Extra evidence requires preservation or an
   explicit discard; capacity failure leaves the worktree intact.
-- Experimental app-scoped native Mac Computer Use for AGY test tasks, adapted
-  from Songkeys' bridge. Includes fresh-state checks, budgets and release on
-  idle or termination; no Codex model is launched by the adapter.
+- Experimental app-scoped native Mac Computer Use for AGY test tasks through
+  LCU. Includes fresh-state checks, budgets and release on idle or termination.
 - Feature guides, source/license credits and repository release checks.
 - A mission document explaining the student workflow and scope for contributors.
 

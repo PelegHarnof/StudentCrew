@@ -1,25 +1,46 @@
-"""App-scoped MCP adapter for the installed native macOS Computer Use client.
-
-The signed-launcher interoperability technique comes from
-songkeys/claude-codex-computer-use (MIT). No model is launched here.
-"""
+"""Expose app-scoped macOS Computer Use through a local LCU installation."""
 from __future__ import annotations
 
-import copy
+import base64
 import json
 import os
 from pathlib import Path
 import plistlib
 import queue
 import re
+import shutil
 import signal
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+from urllib.parse import unquote, urlsplit
 
-TOOLS = {"get_app_state", "click", "perform_secondary_action", "set_value", "select_text",
-         "scroll", "drag", "press_key", "type_text"}
+OPERATIONS = {
+    "get_app_state": ("Read the app's accessibility tree and any new screenshot.", {}, ()),
+    "click": ("Click an element index or x/y in screenshot pixels.",
+              {"element_index": "string", "x": "number", "y": "number", "click_count": "integer",
+               "mouse_button": ("left", "right", "middle")}, ()),
+    "perform_secondary_action": ("Invoke an accessibility action listed for an element.",
+                                 {"element_index": "string", "action": "string"}, ("element_index", "action")),
+    "set_value": ("Set an accessibility element's value.",
+                  {"element_index": "string", "value": "string"}, ("element_index", "value")),
+    "select_text": ("Select text or position the cursor inside an element.",
+                    {"element_index": "string", "text": "string", "prefix": "string", "suffix": "string",
+                     "selection": ("text", "cursor_before", "cursor_after")}, ("element_index", "text")),
+    "scroll": ("Scroll an element by the requested number of pages.",
+               {"element_index": "string", "direction": ("up", "down", "left", "right"), "pages": "number"},
+               ("element_index", "direction")),
+    "drag": ("Drag between two screenshot positions in pixels.",
+             {"from_x": "number", "from_y": "number", "to_x": "number", "to_y": "number"},
+             ("from_x", "from_y", "to_x", "to_y")),
+    "press_key": ("Press a key or key combination, such as Escape or Return.", {"key": "string"}, ("key",)),
+    "type_text": ("Type literal text.", {"text": "string"}, ("text",)),
+}
+RESULT_PREFIX = "STUDENTCREW_LCU_RESULT:"
+MAX_IMAGE_BYTES = 8 * 1024 * 1024
 RUNNING_APP_PATHS = """
 ObjC.import("AppKit");
 function run(argv) {
@@ -34,28 +55,18 @@ function run(argv) {
 """
 
 
-def paths():
+def lcu_command():
     if sys.platform != "darwin":
-        raise ValueError("Native Computer Use requires macOS")
-    client = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")) / (
-        "computer-use/Codex Computer Use.app/Contents/SharedSupport/"
-        "SkyComputerUseClient.app/Contents/MacOS/SkyComputerUseClient")
-    launchers = []
-    for name in ("ChatGPT.app", "Codex.app"):
-        resources = Path("/Applications") / name / "Contents/Resources"
-        package = resources / "codex-cli"
-        try:
-            entry = json.loads((package / "codex-package.json").read_text())["entrypoint"]
-            candidate = (package / entry).resolve()
-            if candidate.is_relative_to(resources.resolve()):
-                launchers.append(candidate)
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
-        launchers.append(resources / "codex")
-    launcher = next((p for p in launchers if p.is_file() and os.access(p, os.X_OK)), None)
-    if not client.is_file() or not os.access(client, os.X_OK) or launcher is None:
-        raise ValueError("Enable Computer Use in the ChatGPT desktop app first. The native client or signed launcher is missing.")
-    return launcher, client
+        raise ValueError("StudentCrew Computer Use requires macOS on Apple Silicon")
+    configured = os.environ.get("CREW_LCU")
+    candidates = (Path(configured).expanduser(),) if configured else (
+        Path(shutil.which("lcu") or "."),
+        Path.home() / ".local/share/lcu/current/bin/lcu",
+    )
+    for candidate in candidates:
+        if candidate.is_file() and os.access(candidate, os.X_OK):
+            return candidate.absolute()
+    raise ValueError("LCU is missing. Install with the LCU release's --runtime-only option or set CREW_LCU.")
 
 
 def running_app_paths(bundle_id):
@@ -122,13 +133,15 @@ def resolve_apps(bundle_ids):
 
 def settings(bundle_ids):
     """MCP config for an extra task-local workspace (not AGY --settings)."""
-    paths()
+    lcu = lcu_command()
     resolve_apps(bundle_ids)
     entry = Path(__file__).resolve().parents[2] / "bin/crew.py"
     args = [str(entry), "computer", "serve"]
     for app in dict.fromkeys(bundle_ids):
         args.extend(["--allow-app", app])
-    return {"mcpServers": {"studentcrew-computer": {"command": sys.executable, "args": args}}}
+    return {"mcpServers": {"studentcrew-computer": {
+        "command": sys.executable, "args": args, "env": {"CREW_LCU": str(lcu)},
+    }}}
 
 
 def workspace(crew_dir, config):
@@ -145,16 +158,36 @@ def workspace(crew_dir, config):
     return directory
 
 
-class Native:
+def native_approval_form(params):
+    meta = params.get("_meta", {})
+    schema = params.get("requestedSchema", {})
+    fields = schema.get("properties", {})
+    choice = fields.get("choice", {}) if isinstance(fields, dict) else {}
+    return (params.get("mode") == "form"
+            and meta.get("codex_approval_kind") == "mcp_tool_call"
+            and meta.get("connector_id") == "computer-use"
+            and schema.get("type") == "object" and schema.get("required") == ["choice"]
+            and isinstance(fields, dict) and fields.keys() == {"choice"}
+            and isinstance(choice, dict) and choice.get("type") == "string"
+            and isinstance(choice.get("enum"), list))
+
+
+def one_time_consent(params, name, bundle_id, app):
+    """Answer only LCU's native-app form for this exact tool and selected app."""
+    meta = params.get("_meta", {})
+    resource = meta.get("tool_params", {}).get("app")
+    exact_messages = {f'Allow Computer Use to use "{label}"?' for label in app["names"]}
+    return (params.get("message") in exact_messages
+            and meta.get("tool_name") == name and resource in (bundle_id, app["path"])
+            and meta.get("riskLevel") == "low"
+            and "once" in params["requestedSchema"]["properties"]["choice"]["enum"])
+
+
+class LCU:
     def __init__(self):
-        launcher, client = paths()
-        # The native service requires its signed parent launcher. This starts a
-        # controller process, never codex exec/chat. OS/native app restrictions
-        # still apply. This bridge is not an OS security sandbox.
-        state = {"permissionProfile": {"type": "disabled", "fileSystem": {"type": "unrestricted"}},
-                 "sandboxCwd": Path.cwd().as_uri()}
-        self.process = subprocess.Popen([str(launcher), "sandbox", "--sandbox-state-json", json.dumps(state),
-                                         "--", str(client), "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        env = {**os.environ, "LCU_DIAGNOSTIC_LOG": "0", "LCU_NO_UPDATE_CHECK": "1"}
+        self.process = subprocess.Popen([str(lcu_command()), "mcp"], env=env,
+                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                         stderr=sys.stderr, text=True, encoding="utf-8", start_new_session=True)
         self.messages = queue.Queue()
         self.serial = 0
@@ -163,7 +196,7 @@ class Native:
             response = self.request("initialize", {"protocolVersion": "2025-11-25",
                 "capabilities": {"elicitation": {"form": {}}}, "clientInfo": {"name": "studentcrew", "version": "0.2"}})
             if "error" in response:
-                raise ValueError("Native Computer Use initialization failed")
+                raise ValueError("LCU initialization failed; check the LCU installation")
             self.send({"method": "notifications/initialized"})
         except BaseException:
             self.close()
@@ -180,7 +213,7 @@ class Native:
         self.process.stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
         self.process.stdin.flush()
 
-    def request(self, method, params, *, consent_names=()):
+    def request(self, method, params, *, consent=None):
         self.serial += 1
         request_id = self.serial
         self.send({"id": request_id, "method": method, "params": params})
@@ -194,45 +227,140 @@ class Native:
                 raise ValueError("Native Computer Use disconnected; action was not retried")
             if message.get("method") == "elicitation/create":
                 params = message.get("params", {})
-                schema = params.get("requestedSchema", {})
-                expected = {f"Allow {host} to use {name}?" for name in consent_names for host in ("ChatGPT", "Codex")}
-                # Accept only the exact app-use consent already authorized by
-                # this task's app list. Unknown forms and privacy prompts decline.
-                allowed = params.get("message") in expected and schema.get("type") == "object" and schema.get("properties") == {} and not schema.get("required")
-                self.send({"id": message["id"], "result": {"action": "accept" if allowed else "decline", "content": {}}})
+                answer = {"action": "decline"}
+                if native_approval_form(params):
+                    choice = "once" if consent and one_time_consent(params, *consent) else "decline"
+                    answer = {"action": "accept", "content": {"choice": choice}}
+                self.send({"id": message["id"], "result": answer})
             elif message.get("id") == request_id:
                 return message
             elif "method" in message and "id" in message:
                 self.send({"id": message["id"], "error": {"code": -32601, "message": "Unsupported server request"}})
 
     def close(self):
+        self.process.stdin.close()
         try:
-            os.killpg(self.process.pid, signal.SIGTERM)
-            self.process.wait(timeout=3)
-        except ProcessLookupError:
-            pass
+            self.process.wait(timeout=4)  # let LCU interrupt its active turn on EOF
         except subprocess.TimeoutExpired:
-            os.killpg(self.process.pid, signal.SIGKILL)
-            self.process.wait()
-        for stream in (self.process.stdin, self.process.stdout):
-            stream.close()
+            try:
+                os.killpg(self.process.pid, signal.SIGTERM)
+                self.process.wait(timeout=2)
+            except ProcessLookupError:
+                pass
+            except subprocess.TimeoutExpired:
+                os.killpg(self.process.pid, signal.SIGKILL)
+                self.process.wait()
+        self.process.stdout.close()
+
+
+def operation_input(name, arguments):
+    _, fields, required = OPERATIONS[name]
+    values = {key: value for key, value in arguments.items() if key != "app"}
+    if not values.keys() <= fields.keys() or not set(required) <= values.keys():
+        raise ValueError(f"Invalid arguments for {name}")
+    types = {"string": (str,), "integer": (int,), "number": (int, float)}
+    for key, value in values.items():
+        field = fields[key]
+        valid = value in field if isinstance(field, tuple) else type(value) in types[field]
+        if not valid:
+            raise ValueError(f"Invalid {key} for {name}")
+    if name == "click" and not (values.get("element_index") or {"x", "y"} <= values.keys()):
+        raise ValueError("Click needs an element index or x and y coordinates")
+    if "element_index" in values:
+        index = values["element_index"]
+        if not re.fullmatch(r"[0-9]{1,15}", index):
+            raise ValueError("Element index must be a non-negative integer from the latest app state")
+        values["element_index"] = int(index)
+    return values
+
+
+def operation_code(name, app_path, values):
+    arguments = json.dumps({"app": app_path, **values}, allow_nan=False)
+    operation = f"await cua.computer.{name}({arguments});"
+    if name == "get_app_state":
+        operation = "const view = " + operation
+        output = 'JSON.stringify({text: view?.text, screenshot: view?.screenshot?.url})'
+    else:
+        output = json.dumps("Action completed. Read the app again to verify.")
+    return f"await (async () => {{ {operation} nodeRepl.write({json.dumps(RESULT_PREFIX)} + {output}); }})()"
+
+
+def screenshot(uri):
+    """Read only a bounded native screenshot from the macOS capture directory."""
+    if not isinstance(uri, str):
+        return None
+    url = urlsplit(uri)
+    if url.scheme != "file" or url.netloc or url.query or url.fragment:
+        return None
+    directory = (Path(tempfile.gettempdir()) / "com.openai.sky.CUAService").resolve()
+    path = Path(unquote(url.path))
+    if path.parent.resolve() != directory or path.is_symlink():
+        return None
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as image:
+            info = os.fstat(image.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_IMAGE_BYTES:
+                return None
+            data = image.read(MAX_IMAGE_BYTES + 1)
+    except OSError:
+        return None
+    if len(data) > MAX_IMAGE_BYTES:
+        return None
+    if data.startswith(b"\xff\xd8\xff"):
+        mime_type = "image/jpeg"
+    elif data.startswith(b"\x89PNG\r\n\x1a\n"):
+        mime_type = "image/png"
+    else:
+        return None
+    return {"type": "image", "mimeType": mime_type, "data": base64.b64encode(data).decode("ascii")}
+
+
+def operation_result(name, upstream):
+    texts = [block["text"] for block in upstream.get("content", [])
+             if block.get("type") == "text" and isinstance(block.get("text"), str)]
+    diagnostics = [text for text in texts if not text.startswith((RESULT_PREFIX, "LCU:"))]
+    stopped = any("explicitly stopped by the user" in text.casefold() for text in diagnostics)
+    locked = any("the mac is locked" in text.casefold() for text in diagnostics)
+    output = next((text[len(RESULT_PREFIX):] for text in reversed(texts) if text.startswith(RESULT_PREFIX)), None)
+    if upstream.get("isError") or locked or stopped or output is None:
+        message = ("The Mac is locked. Unlock it and read a fresh app view." if locked
+                   else "Computer Use was explicitly stopped by the user." if stopped
+                   else next((text[:350] for text in reversed(diagnostics)
+                              if "\\n" not in text.strip() and len(text) <= 350),
+                             "LCU could not complete the scoped app operation. Check app availability and permission."))
+        return {"content": [{"type": "text", "text": message}], "isError": True}, locked, stopped
+
+    capture = None
+    if name == "get_app_state":
+        view = json.loads(output)
+        if not isinstance(view, dict) or not isinstance(view.get("text"), str):
+            raise ValueError("LCU returned no accessibility state")
+        output = view["text"]
+        if output.casefold().startswith("the mac is locked"):
+            return {"content": [{"type": "text", "text": output}], "isError": True}, True, False
+        capture = screenshot(view.get("screenshot"))
+    content = [{"type": "text", "text": output}]
+    if capture:
+        content.append(capture)
+    return {"content": content}, False, False
 
 
 class Bridge:
-    def __init__(self, apps, *, max_calls=1000, max_seconds=28800, native_factory=Native):
+    def __init__(self, apps, *, max_calls=1000, max_seconds=28800, lcu_factory=LCU):
         if not 1 <= max_calls <= 10000 or not 1 <= max_seconds <= 86400:
             raise ValueError("Computer Use budget must be 1–10000 calls and 1–86400 seconds")
-        self.apps, self.factory = apps, native_factory
-        self.native = None
+        self.apps, self.factory = apps, lcu_factory
+        self.lcu = None
         self.started = self.last_used = time.monotonic()
         self.max_calls, self.max_seconds, self.calls = max_calls, max_seconds, 0
         self.observed = set()
         self.stopped = False
 
     def close(self):
-        if self.native:
-            self.native.close()
-            self.native = None
+        if self.lcu:
+            self.lcu.close()
+            self.lcu = None
         self.observed.clear()
 
     def idle(self):
@@ -254,51 +382,49 @@ class Bridge:
         if self.stopped or time.monotonic() - self.started >= self.max_seconds or self.calls >= self.max_calls:
             self.close()
             raise ValueError("Computer Use session stopped or its budget is exhausted")
+        if method == "tools/list":
+            tools = []
+            for name, (description, fields, required) in OPERATIONS.items():
+                properties = {"app": {"type": "string", "enum": list(self.apps)}}
+                for key, field in fields.items():
+                    properties[key] = ({"type": "string", "enum": list(field)} if isinstance(field, tuple)
+                                       else {"type": field})
+                tools.append({"name": name, "description": description, "inputSchema": {
+                    "type": "object", "properties": properties, "required": ["app", *required],
+                    "additionalProperties": False,
+                }})
+            tools.append({"name": "list_apps", "description": "List only apps allowed for this task",
+                          "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}})
+            return {"tools": tools}
         name = params.get("name")
         arguments = params.get("arguments", {})
+        if name == "list_apps":
+            return {"content": [{"type": "text", "text": json.dumps({"allowed_apps": list(self.apps)})}]}
         app = arguments.get("app") if isinstance(arguments, dict) else None
-        if method == "tools/call":
-            if name == "list_apps":
-                return {"content": [{"type": "text", "text": json.dumps({"allowed_apps": list(self.apps)})}]}
-            if name not in TOOLS or app not in self.apps:
-                raise ValueError("Tool or app is outside this task's Computer Use scope")
-            if name != "get_app_state" and app not in self.observed:
-                raise ValueError("Call get_app_state for this app before acting (also after an idle release)")
-            self.calls += 1
-        if not self.native:
-            self.native = self.factory()
+        if not isinstance(name, str) or not isinstance(app, str) or name not in OPERATIONS or app not in self.apps:
+            raise ValueError("Tool or app is outside this task's Computer Use scope")
+        if name != "get_app_state" and app not in self.observed:
+            raise ValueError("Call get_app_state for this app before acting (also after an idle release)")
+        values = operation_input(name, arguments)
+        code = operation_code(name, self.apps[app]["path"], values)
+        self.calls += 1
+        self.observed.discard(app)
         try:
-            response = self.native.request(method, params, consent_names=self.apps.get(app, {}).get("names", []))
+            if not self.lcu:
+                self.lcu = self.factory()
+            response = self.lcu.request("tools/call", {"name": "js", "arguments": {"code": code}},
+                                        consent=(name, app, self.apps[app]))
             self.last_used = time.monotonic()
             if "error" in response:
-                raise ValueError("Native Computer Use request failed")
-            result = response.get("result", {})
-            if method == "tools/list":
-                result = copy.deepcopy(result)
-                tools = []
-                for tool in result.get("tools", []):
-                    if tool.get("name") not in TOOLS:
-                        continue
-                    tool["inputSchema"]["properties"]["app"]["enum"] = list(self.apps)
-                    tools.append(tool)
-                tools.append({"name": "list_apps", "description": "List only apps allowed for this task",
-                              "inputSchema": {"type": "object", "properties": {}, "additionalProperties": False}})
-                result["tools"] = tools
-            else:
-                texts = [block.get("text", "") for block in result.get("content", []) if block.get("type") == "text"]
-                if any(text.startswith("The Mac is locked") for text in texts):
-                    self.observed.clear()
-                    result["isError"] = True
-                if any("explicitly stopped by the user" in text for text in texts):
-                    self.stopped = True
-                    self.close()  # never recycle past an explicit stop
-                elif name == "get_app_state":
-                    if result.get("isError"):
-                        self.observed.discard(app)
-                    else:
-                        self.observed.add(app)
-                elif name != "get_app_state":
-                    self.observed.discard(app)  # new state required after each action
+                raise ValueError("LCU request failed; action was not retried")
+            result, locked, stopped = operation_result(name, response.get("result", {}))
+            if locked:
+                self.observed.clear()
+            if stopped:
+                self.stopped = True
+                self.close()
+            elif name == "get_app_state" and not result.get("isError"):
+                self.observed.add(app)
             return result
         except BaseException:
             self.close()
@@ -348,13 +474,12 @@ def serve(bundle_ids, *, max_calls=1000, max_seconds=28800):
 
 
 def doctor():
-    launcher, client = paths()
-    native = Native()
+    command = lcu_command()
+    upstream = LCU()
     try:
-        result = native.request("tools/list", {})
-        if "error" in result:
-            raise ValueError("Native Computer Use tool discovery failed")
-        count = len(result.get("result", {}).get("tools", []))
-        return f"Native controller ready ({count} tools).\nclient: {client}\nlauncher: {launcher}\nNo model or app action was run. App permissions are checked when testing starts."
+        response = upstream.request("tools/list", {})
+        if "js" not in {tool["name"] for tool in response.get("result", {}).get("tools", [])}:
+            raise ValueError("LCU tool discovery failed; check that the ChatGPT desktop runtime is installed")
+        return f"LCU Computer Use ready.\nlcu: {command}\nNo model or app action was run."
     finally:
-        native.close()
+        upstream.close()

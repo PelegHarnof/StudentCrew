@@ -47,10 +47,9 @@ Tell the coordinator to change the model or effort for future workers.
   work, open tasks, and decisions. [Catch-up commands](docs/CLI.md#catch-up).
 - **Check allowances.** StudentCrew shows available Kiro and Antigravity usage
   when the provider data is available. [Allowance checks](docs/QUOTAS.md).
-- **Test Mac apps with Antigravity.** AGY can use the installed Codex Computer
-  Use controller to interact with your selected Mac apps, including Simulator.
-  The integration adapts Songkeys’ bridge.
-  [Computer Use guide](docs/COMPUTER_USE.md) · [Upstream bridge](https://github.com/songkeys/claude-codex-computer-use).
+- **Test Mac apps with Antigravity.** AGY uses LCU to control apps you select,
+  including an iPhone Simulator window on your Mac.
+  [Computer Use guide](docs/COMPUTER_USE.md) · [LCU](https://github.com/amontlabs/lcu).
 
 ## Platform support
 
@@ -71,7 +70,7 @@ fixtures. Native Windows and Mac Computer Use are experimental.
 [Kun Chen’s firstmate](https://github.com/kunchenguid/firstmate) inspired the
 single-conversation workflow. [Herdr](https://github.com/herdrdev/herdr) provides
 the visible worker tabs. StudentCrew adapts allowance-reading techniques from
-[CodexBar](https://github.com/steipete/CodexBar) and the Computer Use bridge from
-[Songkeys](https://github.com/songkeys/claude-codex-computer-use).
+[CodexBar](https://github.com/steipete/CodexBar) and uses
+[LCU](https://github.com/amontlabs/lcu) for optional Mac app testing.
 
 [MIT license](LICENSE) · [Upstream notices](third_party/README.md) · [Mission](MISSION.md)

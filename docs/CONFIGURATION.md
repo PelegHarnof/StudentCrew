@@ -102,6 +102,7 @@ the default. [Notifications](NOTIFICATIONS.md) covers binding and recovery.
 | `CREW_PYTHON` | Explicit Python 3.11+ for the launchers |
 | `AGY_SETTINGS_PATH` | Override the settings file used for worktree-trust updates |
 | `CREW_PRIVATE_DIR` | Override private AGY settings-backup storage |
+| `CREW_LCU` | Absolute path to the optional Mac Computer Use executable |
 
 The coordinator launcher manages its own temporary Codex connection credentials;
 do not copy them into configuration. [Preservation](PRESERVATION.md) and
