@@ -10,7 +10,10 @@ import zipfile
 from check_repo import private_path, tracked
 
 NOTICES = {"LICENSE", "third_party/CodexBar-LICENSE", "third_party/claude-codex-computer-use-LICENSE"}
-SOURCE_RUNTIME = {"AGENTS.md", "MISSION.md", "README.md", "docs/COORDINATOR.md"}
+SOURCE_RUNTIME = {
+    "AGENTS.md", "MISSION.md", "README.md", "docs/COORDINATOR.md",
+    ".agents/skills/summary/SKILL.md", ".agents/skills/summary/agents/openai.yaml",
+}
 RUNTIME_DIRS = ("bin/", "config/", "prompts/", "src/student_crew/")
 
 

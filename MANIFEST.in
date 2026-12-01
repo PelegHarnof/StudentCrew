@@ -1,5 +1,6 @@
 include AGENTS.md CHANGELOG.md CONTRIBUTING.md MISSION.md SECURITY.md
 include .gitattributes .gitignore
+include .agents/skills/summary/SKILL.md .agents/skills/summary/agents/openai.yaml
 include bin/_pycheck.py bin/_python.cmd bin/_python.sh
 include bin/coordinator bin/coordinator.cmd bin/coordinator.py
 include bin/crew bin/crew-watch bin/crew-watch.cmd bin/crew.cmd bin/crew.py

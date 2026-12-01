@@ -1,0 +1,5 @@
+interface:
+  display_name: "StudentCrew summary"
+  short_description: "Summarize worker reports and open tasks"
+policy:
+  allow_implicit_invocation: false

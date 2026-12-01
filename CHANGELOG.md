@@ -9,7 +9,8 @@
 - Separate authenticated Codex queue delivery for worker updates, preserving
   unfinished coordinator input and retaining failed deliveries for retry.
 - Recorded-state catch-up summaries for open work, reports, decisions and recent
-  completions, including report details retained after cleanup.
+  completions, including report details retained after cleanup. Use `$summary`
+  from the coordinator chat.
 - Local worker model and effort selection for future launches through
   `crew models` or the coordinator.
 - Built-in Kiro/AGY allowance readers adapted from CodexBar. Known exhaustion
