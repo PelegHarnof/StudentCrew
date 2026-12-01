@@ -22,10 +22,8 @@ Run them from the source checkout as `./bin/crew …`, or as `crew …` after th
 
 ## Catch up
 
-Type `$summary` in the coordinator, or ask “catch me up.” To use the slash
-spelling in the Codex terminal, type a space before `/summary` so Codex
-passes it to the coordinator as text. The `$summary` skill is included in the
-StudentCrew checkout.
+Type `$summary` in the coordinator, or ask “catch me up.” The checkout includes
+the shortcut as a Codex skill.
 
 From a shell, `./bin/crew summary` reads recorded state directly without a model
 call or consuming queued notices. Old reports deleted before preservation was
