@@ -2,7 +2,9 @@
 
 The defaults are [config/agents.json](../config/agents.json). Routing is written
 in [config/routes.md](../config/routes.md); task briefs use [prompts/](../prompts).
-Models and profiles are presets, not a guarantee that an account can use them.
+Both AGY profiles default to Gemini 4 Hydrogen (High). Run `agy models` to
+list the model IDs available to your signed-in account before overriding a
+profile.
 
 ## Personal overrides
 

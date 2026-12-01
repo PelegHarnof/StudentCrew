@@ -21,6 +21,11 @@
 - Feature guides, source/license credits and repository release checks.
 - A mission document explaining the student workflow and scope for contributors.
 
+### Changed
+
+- Default AGY worker and reviewer profiles use Gemini 4 Hydrogen (High) after
+  Google retired Gemini 3.8 Flash.
+
 ### Fixed
 
 - Premature missing-report notices when AGY is temporarily idle during background

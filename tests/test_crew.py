@@ -307,7 +307,7 @@ def test_build_finish_chains_to_agy_review_then_wakes_coordinator_once(env):
     assert reviewer["worktree"] == builder["worktree"] and not reviewer["owns_worktree"]
     assert reviewer["name"] == "agy-review-feat"
     assert reviewer["tab_label"] == "agy-review-feat"
-    assert fake.state["agents"]["agy-review-feat"]["argv"][:2] == ["--model", "gemini-3.8-flash-high"]
+    assert fake.state["agents"]["agy-review-feat"]["argv"][:2] == ["--model", "gemini-4-hydrogen-high"]
     assert coordinator_messages(fake) == []     # Codex is not woken between build and review
     write_report(reviewer, "Verdict: approve\n")
     fake.finish("agy-review-feat")

@@ -17,8 +17,10 @@ The goal is to spend less time switching CLIs and watching tabs, and make better
 use of the accounts and allowances you already have. Student offers are optional;
 any eligible account with access to the configured tools can use the workflow.
 StudentCrew is MIT-licensed and has no third-party runtime Python dependencies.
-Provider accounts, access, usage charges and terms remain separate. See
-[student access](docs/STUDENT_OFFERS.md).
+Each provider uses its own account, allowance and terms. StudentCrew delegates
+tasks to Google's official Antigravity CLI using your existing sign-in. See
+[Antigravity's delegation FAQ](https://antigravity.google/docs/faq/#can-i-use-antigravity-cli-headless-mode-from-another-harness-or-share-accounts)
+and [student access](docs/STUDENT_OFFERS.md).
 
 Read the [mission](MISSION.md) for the principles that guide the project’s scope.
 

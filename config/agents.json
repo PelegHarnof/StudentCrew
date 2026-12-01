@@ -7,13 +7,13 @@
     },
     "agy": {
       "kind": "agy",
-      "args": ["--model", "gemini-3.8-flash-high", "--effort", "high"],
+      "args": ["--model", "gemini-4-hydrogen-high", "--effort", "high"],
       "start_timeout_ms": 60000,
       "quota_group": "Gemini Models"
     },
     "agy-unattended": {
       "kind": "agy",
-      "args": ["--model", "gemini-3.8-flash-high", "--effort", "high", "--dangerously-skip-permissions"],
+      "args": ["--model", "gemini-4-hydrogen-high", "--effort", "high", "--dangerously-skip-permissions"],
       "start_timeout_ms": 60000,
       "quota_group": "Gemini Models"
     }
