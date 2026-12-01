@@ -276,7 +276,7 @@ def test_spawn_creates_branch_worktree_brief_and_starts_agent(env):
     assert "Fix the login bug" in brief and "{{" not in brief
     assert "/.crew/" in (repo / ".git" / "info" / "exclude").read_text()
     agent = fake.state["agents"]["kiro-build-login-fix"]
-    assert agent["argv"] == ["chat", "--v3"]
+    assert agent["argv"] == ["chat", "--v3", "--model", "claude-opus-5.5"]
     assert task["phase"] == "awaiting-autonomy"
     assert "/autonomous on" in crew.summary()
     crew.tick("w1:p0", crew.config())
