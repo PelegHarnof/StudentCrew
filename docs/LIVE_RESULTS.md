@@ -21,8 +21,14 @@ source and wheel contents, license notices, and Git history for common secrets.
 - Worker reports woke the coordinator without submitting its unfinished draft.
   A separate local-server test verified retaining notices through a connection
   failure and delivering them after rebinding.
-- The AGY bridge read a native app screen, clicked controls, and verified
-  results in a Mac app and an iPhone Simulator app.
+- Antigravity CLI 1.5.21 and LCU 0.16.0 verified Calculator input and read
+  `12` from its display, then exercised a disposable iOS 27 SwiftUI app through
+  Xcode Device Hub. The test observed the counter change from `0` to `1` and
+  reset to `0`. The CLI reported that Auto was unavailable for the headless
+  test account, so those runs used Default mode with the test's MCP tools
+  allowed for that session.
+- Locked-screen recovery, app scope, running-app discovery and explicit stop
+  handling have fixture coverage for the LCU-backed adapter.
 - Allowance checks used provider-reported balances. The current Kiro reader
   reports an unknown balance when the existing CLI identity is unavailable.
 

@@ -30,11 +30,11 @@ Never put credentials, tokens or private data in an issue, pull request or repor
   When a balance is unknown, check `/usage` in your Kiro tab. AGY uses its
   built-in structured usage command. Only normalized balances are cached; tokens
   and account identity are not. These checks are not a hard billing cap.
-- Native Computer Use is opt-in for selected AGY test apps. The adapter accepts
-  only exact app-use consent for an already selected app; unknown forms decline.
-  It preserves the controller's restrictions and user stop requests. The signed
-  controller process runs outside the Codex tool sandbox, and app scoping is not
-  an OS security boundary for a worker with shell access. [Details](docs/COMPUTER_USE.md).
+- Native Computer Use is opt-in for selected AGY test apps through LCU.
+  StudentCrew exposes fixed operations for the selected apps and accepts
+  recognized low-risk native app consent once per call. It preserves runtime
+  restrictions and user stop requests. Scope applies to StudentCrew's tools.
+  AGY keeps its configured shell and file permissions. [Details](docs/COMPUTER_USE.md).
 - Unexpected sign-in, folder, tool or OS-privacy prompts should remain for the
   owner. Per-task native app-use consent is limited to the scope described above.
 

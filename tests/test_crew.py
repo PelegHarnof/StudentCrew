@@ -684,7 +684,7 @@ def test_cleanup_retry_of_legacy_closed_task_needs_no_herdr(env):
 def test_computer_test_launch_uses_only_task_local_mcp_workspace(env, monkeypatch):
     from student_crew import computer
     crew, fake, repo = env
-    monkeypatch.setattr(computer, "paths", lambda: ("launcher", "client"))
+    monkeypatch.setattr(computer, "lcu_command", lambda: Path("fake-lcu"))
     monkeypatch.setattr(computer, "resolve_apps", lambda ids: {app: {"names": ["Calculator"]} for app in ids})
     with pytest.raises(crew.CrewError, match="AGY test"):
         crew.spawn("wrong", "kiro", str(repo), "test", "Look", computer_apps=["com.apple.calculator"])
@@ -696,7 +696,9 @@ def test_computer_test_launch_uses_only_task_local_mcp_workspace(env, monkeypatc
     assert "--settings" not in args
     assert "--dangerously-skip-permissions" in args and "--mode=auto" not in args
     cfg = json.loads((directory / ".agents/mcp_config.json").read_text())
-    assert cfg["mcpServers"]["studentcrew-computer"]["args"][-2:] == ["--allow-app", "com.apple.calculator"]
+    server = cfg["mcpServers"]["studentcrew-computer"]
+    assert server["args"][-2:] == ["--allow-app", "com.apple.calculator"]
+    assert server["env"] == {"CREW_LCU": "fake-lcu"}
     assert "get_app_state before each action" in (Path(task["worktree"]) / ".crew/calculator.brief.md").read_text()
     crew.done("calculator")
 
@@ -705,7 +707,7 @@ def test_computer_test_launch_uses_only_task_local_mcp_workspace(env, monkeypatc
 def test_spawn_preserves_files_behind_repo_links(env, tmp_path, monkeypatch, linked_path):
     from student_crew import computer
     crew, fake, repo = env
-    monkeypatch.setattr(computer, "paths", lambda: ("launcher", "client"))
+    monkeypatch.setattr(computer, "lcu_command", lambda: Path("fake-lcu"))
     monkeypatch.setattr(computer, "resolve_apps", lambda ids: {app: {} for app in ids})
     outside = tmp_path / "existing"
     outside.mkdir()

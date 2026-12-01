@@ -38,11 +38,10 @@ On native Windows, use `bin\live-check.cmd` instead. The optional `crew` shortcu
 
 ## Optional native Mac testing
 
-The basic crew does not require Computer Use. For native app QA, separately
-install/enable the OpenAI desktop Computer Use runtime and its signed launcher,
-then run `./bin/crew computer doctor`. Setup does not install that proprietary
-runtime or grant OS privacy permissions. [Computer Use](COMPUTER_USE.md) explains
-its prerequisites, experimental status and Xcode Device Hub support.
+Native Mac app QA is optional. Install LCU, enable Computer Use in the
+ChatGPT desktop app, then run `./bin/crew computer doctor`.
+[Computer Use](COMPUTER_USE.md) covers installation, macOS permissions, and
+Xcode Device Hub support.
 
 Kiro/AGY usage checks are built in. They reuse the installed CLIs and existing
 login state; no CodexBar app or new tracking service is required. See

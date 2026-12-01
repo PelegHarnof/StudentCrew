@@ -1834,7 +1834,7 @@ def parser() -> argparse.ArgumentParser:
     q.add_argument("--refresh", action="store_true")
     q.add_argument("--json", action="store_true")
     sub.add_parser("archives", help="show bounded report archive storage")
-    c = sub.add_parser("computer", help="native macOS Computer Use bridge for AGY")
+    c = sub.add_parser("computer", help="LCU-backed macOS Computer Use for AGY")
     c.add_argument("action", choices=("doctor", "serve"))
     c.add_argument("--allow-app", action="append", default=[])
     c.add_argument("--max-calls", type=int, default=1000)

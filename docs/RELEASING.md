@@ -48,9 +48,9 @@ require its checks to pass on that resulting commit. Review the changelog and
 update `pyproject.toml` and `src/student_crew/__init__.py` together if choosing a
 new version. Rebuild and recheck that exact candidate.
 
-Retain [upstream pins and notices](../third_party/README.md). Neither the
-proprietary Computer Use controller nor provider credentials belong in an
-artifact. Keep runtime prerequisites and MIT adaptation credits distinct.
+Retain [upstream pins and notices](../third_party/README.md). LCU and the
+ChatGPT Computer Use runtime are separate installations. Release artifacts
+contain the tracked StudentCrew sources and license notices.
 
 Changing repository visibility or publishing a release requires owner approval. Preparation does not authorize those
 actions. Do not automate publishing from a pull request or from an unreviewed
