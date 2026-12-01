@@ -15,11 +15,18 @@ OpenAI integration or a promise of availability on every account or desktop app.
 
 ## Use
 
-Install/enable Computer Use through the Codex desktop app, then check:
+In the ChatGPT desktop app on your Mac, select Codex and enable **Settings →
+Computer use → Any App**. Grant Screen Recording and Accessibility when
+macOS asks. Keep the Mac awake and unlocked while StudentCrew runs app tests.
+See [OpenAI’s Computer Use setup](https://learn.chatgpt.com/docs/computer-use#set-up-computer-use).
+
+Check that the controller starts.
 
 ```sh
 ./bin/crew computer doctor
 ```
+
+If StudentCrew cannot find a local development build, launch that build first.
 
 From the launched coordinator, dispatch an AGY test with exact app bundle IDs:
 
@@ -64,9 +71,9 @@ can change; `computer doctor` verifies availability, not every app workflow.
 
 Use the same general desktop controller; no mobile-specific MCP is required.
 
-- Simulator: select `com.apple.iphonesimulator` when the standalone Simulator is
-  installed. This Xcode 27 installation presents simulators in Device Hub instead;
-  use `com.apple.dt.Devices` there. Provide the device/build and exact flows.
+- Simulator: use `com.apple.iphonesimulator` for the standalone Simulator or
+  `com.apple.dt.Devices` for Xcode 27 Device Hub. Provide the simulator, build
+  and exact flow to test.
 - Physical iPhone: Xcode's **Device Hub** (`com.apple.dt.Devices`) can show and
   interact with a paired device through **View Screen**. This is distinct from
   macOS iPhone Mirroring. Provide the intended device, app and test flow. Pairing,
@@ -74,14 +81,4 @@ Use the same general desktop controller; no mobile-specific MCP is required.
 
 Apple documents the feature in
 [Interacting with your app in Device Hub](https://developer.apple.com/documentation/xcode/interacting-with-your-app-in-device-hub).
-The bridge does not install builds, pair phones or unlock devices on its own;
-the worker follows the specific test brief using available tools. Do not label
-phone-app flows tested merely because Device Hub is accessible.
-
-## Verified here
-
-The installed native controller performed Calculator input and result checks.
-AGY completed a real MCP-only `7+5 → 12` check and tested a disposable iOS 27
-SwiftUI app through Device Hub: two button clicks produced `Count: 2`, and Reset
-returned it to `Count: 0`. The owned test simulator was shut down and removed. See
-[validation results](LIVE_RESULTS.md) for the separate transport and device checks.
+Pair the phone and run the intended build from Xcode before starting the test.

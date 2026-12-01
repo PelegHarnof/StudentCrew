@@ -20,6 +20,18 @@ import time
 
 TOOLS = {"get_app_state", "click", "perform_secondary_action", "set_value", "select_text",
          "scroll", "drag", "press_key", "type_text"}
+RUNNING_APP_PATHS = """
+ObjC.import("AppKit");
+function run(argv) {
+    const apps = $.NSRunningApplication.runningApplicationsWithBundleIdentifier(argv[0]);
+    const paths = [];
+    for (let i = 0; i < apps.count; i++) {
+        const url = apps.objectAtIndex(i).bundleURL;
+        if (!url.isNil()) paths.push(ObjC.unwrap(url.path));
+    }
+    return JSON.stringify(paths);
+}
+"""
 
 
 def paths():
@@ -42,8 +54,18 @@ def paths():
         launchers.append(resources / "codex")
     launcher = next((p for p in launchers if p.is_file() and os.access(p, os.X_OK)), None)
     if not client.is_file() or not os.access(client, os.X_OK) or launcher is None:
-        raise ValueError("Install/enable Computer Use in the Codex desktop app first; native client or signed launcher missing")
+        raise ValueError("Enable Computer Use in the ChatGPT desktop app first. The native client or signed launcher is missing.")
     return launcher, client
+
+
+def running_app_paths(bundle_id):
+    """Ask AppKit for running builds, which may be outside Spotlight's index."""
+    try:
+        result = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e", RUNNING_APP_PATHS, bundle_id],
+                                capture_output=True, text=True, timeout=5, check=True)
+        return [Path(path) for path in json.loads(result.stdout)]
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+        return []
 
 
 def resolve_apps(bundle_ids):
@@ -55,10 +77,14 @@ def resolve_apps(bundle_ids):
     for bundle_id in dict.fromkeys(bundle_ids):
         if not re.fullmatch(r"[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+", bundle_id):
             raise ValueError("Computer app must be an exact bundle identifier")
-        matches = subprocess.run(["mdfind", f"kMDItemCFBundleIdentifier == '{bundle_id}'"],
-                                 capture_output=True, text=True, timeout=5, check=True).stdout.splitlines()
-        # Spotlight may not index system apps. These locations need no index.
-        candidates = [Path(p) for p in matches if p.endswith(".app")]
+        candidates = running_app_paths(bundle_id)
+        try:
+            matches = subprocess.run(["mdfind", f"kMDItemCFBundleIdentifier == '{bundle_id}'"],
+                                     capture_output=True, text=True, timeout=5, check=True).stdout.splitlines()
+        except (OSError, subprocess.SubprocessError):
+            matches = []
+        candidates.extend(Path(path) for path in matches if path.endswith(".app"))
+        # System apps may be missing from Spotlight too.
         for root in (Path("/System/Applications"), Path("/Applications")):
             candidates.extend(root.glob("*.app"))
             candidates.extend(root.glob("Utilities/*.app"))
@@ -260,6 +286,9 @@ class Bridge:
                 result["tools"] = tools
             else:
                 texts = [block.get("text", "") for block in result.get("content", []) if block.get("type") == "text"]
+                if any(text.startswith("The Mac is locked") for text in texts):
+                    self.observed.clear()
+                    result["isError"] = True
                 if any("explicitly stopped by the user" in text for text in texts):
                     self.stopped = True
                     self.close()  # never recycle past an explicit stop
