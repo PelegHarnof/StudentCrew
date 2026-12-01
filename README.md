@@ -43,8 +43,8 @@ Tell the coordinator to change the model or effort for future workers.
   Antigravity for smaller changes, research, testing, and review.
 - **Get an automatic second review.** Antigravity reviews builds by default.
   The coordinator brings back the result and asks before merging.
-- **Step away and catch up.** Ask the coordinator “catch me up” for completed
-  work, open tasks, and decisions, or run `./bin/crew summary`.
+- **Step away and catch up.** Type `$summary` in the coordinator for completed
+  work, open tasks, and decisions. [Catch-up commands](docs/CLI.md#catch-up).
 - **Check allowances.** StudentCrew shows available Kiro and Antigravity usage
   when the provider data is available. [Allowance checks](docs/QUOTAS.md).
 - **Test Mac apps with Antigravity.** AGY can use the installed Codex Computer

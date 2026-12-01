@@ -20,10 +20,16 @@ Run them from the source checkout as `./bin/crew …`, or as `crew …` after th
 | `crew doctor` | Installed tool versions, configuration and watcher information |
 | `crew computer doctor` | Native Mac controller/tool discovery; no model request or app action |
 
-`summary` reads recorded state without model calls or consuming queued notices.
-It is a shell command, not a registered `/summary` slash command. Ask the
-coordinator “catch me up” to use it conversationally. Old reports deleted before
-preservation was added cannot be reconstructed automatically.
+## Catch up
+
+Type `$summary` in the coordinator, or ask “catch me up.” To use the slash
+spelling in the Codex terminal, type a space before `/summary` so Codex
+passes it to the coordinator as text. The `$summary` skill is included in the
+StudentCrew checkout.
+
+From a shell, `./bin/crew summary` reads recorded state directly without a model
+call or consuming queued notices. Old reports deleted before preservation was
+added cannot be reconstructed automatically.
 
 ## Change worker models
 

@@ -48,7 +48,9 @@ Lead with outcomes, combine related results into one useful reply, and omit repe
 
 Several `[crew]` notices can arrive grouped together in one bubble. Handle all of them in one turn and combine them into one concise reply.
 
-When the captain asks to catch up, use `./bin/crew summary` and open individual reports as needed.
+When the captain asks to catch up or sends `/summary` as chat text, use
+`./bin/crew summary` and open individual reports as needed. The `$summary`
+skill uses the same command.
 
 ## Model requests
 
