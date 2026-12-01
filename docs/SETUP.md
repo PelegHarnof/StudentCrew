@@ -27,7 +27,7 @@ The entry points work before Python is installed. They choose a Python 3.11 or n
 | Git | `git` | `rev-parse --path-format=absolute` ([Git 2.31](https://github.com/git/git/blob/master/Documentation/RelNotes/2.31.0.adoc); `--end-of-options` came in [2.30](https://github.com/git/git/blob/master/Documentation/RelNotes/2.30.0.adoc)) |
 | Herdr | `herdr` | `agent start --kind` lists the configured agent kinds. `tab create` has `--cwd --label --no-focus --env`. Cleanup uses `pane process-info --pane`. |
 | Codex CLI | `codex` | `--remote`, `--remote-auth-token-env`; `app-server --listen --ws-auth --ws-token-file`; `queue --thread --message --remote --remote-auth-token-env` for queued updates |
-| Kiro CLI 3 | `kiro-cli` | major version and the V3 launch flag in `kiro-cli chat --help` |
+| Kiro CLI 3 | `kiro-cli` | major version and the configured flags in `kiro-cli chat --help` |
 | Antigravity CLI | `agy` | the flags in your `agy` profile; `agy-unattended`'s extra flag is optional |
 
 Each tool is reported as `ok`, `missing`, `broken` (found but does not run), `incompatible` (lacks a required option), `not-on-path` (installed in the vendor's default folder, which is not on PATH), `windows-binary` (WSL found the Windows copy) or `apple-stub`. Extra copies later on PATH are listed. Setup never overwrites a broken or incompatible tool; it tells you which copy is in the way and, when the path makes it obvious (inside `node_modules` or Homebrew's Cellar), which installer to update it with. Otherwise the owner is reported as unknown. Homebrew is optional and its absence is not an error.

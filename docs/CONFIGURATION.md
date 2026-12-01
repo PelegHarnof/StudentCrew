@@ -19,7 +19,7 @@ For example:
   "agents": {
     "kiro": {
       "kind": "kiro",
-      "args": ["chat", "--v3", "--effort", "high"],
+      "args": ["chat", "--v3", "--model", "claude-opus-5.5", "--effort", "high"],
       "start_timeout_ms": 60000
     }
   },
@@ -28,14 +28,16 @@ For example:
 }
 ```
 
-The example changes Kiro's initial effort while retaining the V3 launch. Custom
+The example changes Kiro's initial effort and keeps the V3 launch and Claude Opus 5.5 default. Custom
 AGY profiles need the exact `quota_group` from `crew quota`.
 
 ## Kiro Autonomous mode
 
-StudentCrew opens Kiro CLI 3 in a local V3 tab. Complete any sign-in or workspace
-prompt, then enter `/autonomous on`. After Kiro confirms it is active, tell the
-coordinator or run `./bin/crew start-kiro <id>` from a Herdr shell. Until that
+StudentCrew opens Kiro CLI 3 in a local V3 tab with Claude Opus 5.5 as the
+default model. Complete any sign-in or workspace prompt, then enter
+`/autonomous on`. Check that Kiro shows Autonomous as active and the expected
+model in `/model`, then tell the coordinator or run `./bin/crew start-kiro <id>`
+from a Herdr shell. Until that
 step, StudentCrew holds the task brief. If Kiro reports it cannot enable its
 sandbox, address the prerequisite in Kiro before starting the task.
 

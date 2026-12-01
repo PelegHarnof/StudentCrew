@@ -33,7 +33,7 @@ Give the coordinator a project path and a task. For example, “In
 `/path/to/my-app`, fix the login failure, have Antigravity review it, and ask me
 before merging.”
 
-Kiro opens in a local V3 session. When the coordinator hands work to Kiro, enable
+Kiro opens in a local V3 session with Claude Opus 5.5. When the coordinator hands work to Kiro, enable
 `/autonomous on` in the Kiro tab and tell the coordinator when Kiro confirms it.
 The coordinator then sends the task. See [setup and permissions](docs/CONFIGURATION.md#kiro-autonomous-mode).
 On native Windows, use `bin\setup.cmd` and `bin\coordinator.cmd`.
