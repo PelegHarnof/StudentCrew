@@ -35,9 +35,9 @@ The checks reduce mistakes; they do not establish that history is safe to make
 public in every respect. The owner should review what publication exposes,
 including Git author metadata.
 
-Check feature wording against [live results](LIVE_RESULTS.md), not only passing
-fixtures. Current live gaps are recorded there and in the README. An early
-preview must keep those limits visible rather than imply universal support.
+The initial release's live validation focuses on Apple Silicon macOS. Use the
+[remaining macOS checks](LIVE_RESULTS.md#remaining-macos-release-checks)
+and the [live results](LIVE_RESULTS.md) to review the release's claims.
 Review setup's official installer links, configured model access and
 [student-program links](STUDENT_OFFERS.md) before each release.
 

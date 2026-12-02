@@ -24,8 +24,7 @@ explicitly and explain any switch; custom AGY models need an exact quota_group.
 For native Mac app QA, add `--computer-app <bundle-id>` to an AGY `test` dispatch
 (repeat for each app). Specify the build, initial state, exact flows, expected
 results and evidence location in the task. Simulator uses
-`com.apple.iphonesimulator` when installed; Xcode 27 Device Hub uses
-`com.apple.dt.Devices` for both simulator and paired physical-phone interaction.
+`com.apple.iphonesimulator` when installed; use `com.apple.dt.Devices` to test through Xcode 27 Device Hub.
 Run `crew computer doctor` once if capability
 is uncertain. The app controller starts no Codex model; AGY supplies reasoning.
 See docs/COMPUTER_USE.md. Keep unattended tests scoped to the owner's request.

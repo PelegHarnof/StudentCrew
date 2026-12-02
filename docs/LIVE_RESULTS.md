@@ -43,14 +43,20 @@ source and wheel contents, license notices, and Git history for common secrets.
   reports an unknown balance when the existing CLI identity is unavailable.
 
 The Kiro V3 launch arguments and automatic brief delivery have fixture
-coverage. A no-prompt startup on Kiro CLI 3.8.0 displayed Claude Opus 5.5
+coverage. A no-prompt startup on Kiro CLI 3.8.1 displayed Claude Opus 5.5
 and Trust All Tools. Its status bar settled on Medium after launch with
 `--effort xhigh`. Running `/effort xhigh` in that session set XHigh. A signed-in
 worker task still needs verification when Kiro credits are available.
 
-Clean installs, a full Herdr restart with pending notices, a real locked
-screen and native Stop, paired physical iPhone app flows, and live Linux
-and Windows agent workflows remain outside this coverage.
+## Remaining macOS release checks
+
+- Exercise [locked-screen recovery and native Stop](COMPUTER_USE.md#manual-checks)
+  in a disposable Calculator test.
+- Restart the coordinator with a pending report. Run `crew rebind` and
+  verify the report arrives once in the resumed chat.
+- Run setup and launch the coordinator from a fresh macOS profile to check
+  first-run installation, sign-in and permission prompts.
+- Run one signed-in Kiro worker task when credits are available.
 
 ## Try the current checkout on a Mac
 
@@ -70,8 +76,8 @@ and Windows agent workflows remain outside this coverage.
    remains in the input. Afterward, send `$summary` to see the finished task.
    The [notification guide](NOTIFICATIONS.md#live-check-when-requested) covers
    restarting and rebinding a coordinator.
-5. Follow the [locked-screen and physical-device checks](COMPUTER_USE.md#manual-checks)
-   when you are at the Mac with the phone. Run `./bin/live-check --kiro` from
-   a Herdr shell when your Kiro allowance is available for a signed-in test.
+5. Follow the [remaining macOS checks](#remaining-macos-release-checks).
+   Run `./bin/live-check --kiro` from a Herdr shell when your Kiro
+   allowance is available.
 
 [Setup](SETUP.md) · [Computer Use](COMPUTER_USE.md) · [CI workflow](../.github/workflows/ci.yml)
