@@ -83,22 +83,11 @@ configured shell and file permissions. LCU compatibility depends on your
 installed ChatGPT app version. Check the [validation record](LIVE_RESULTS.md)
 for verified flows.
 
-## Simulator and physical iPhone
+## Simulator
 
-Use the same general desktop controller; no mobile-specific MCP is required.
-
-- Simulator: use `com.apple.iphonesimulator` for the standalone Simulator or
-  `com.apple.dt.Devices` for Xcode 27 Device Hub. Provide the simulator, build
-  and exact flow to test.
-- Physical iPhone: Xcode's **Device Hub** (`com.apple.dt.Devices`) can show and
-  interact with a paired device through **View Screen**. This is distinct from
-  macOS iPhone Mirroring. Provide the intended device, app and test flow. Pairing,
-  device availability, OS versions and Apple's interaction restrictions apply.
-
-Apple documents the feature in
-[Interacting with your app in Device Hub](https://developer.apple.com/documentation/xcode/interacting-with-your-app-in-device-hub).
-Pair the phone and run the intended build from Xcode before starting the test.
-
+Use `com.apple.iphonesimulator` for the standalone Simulator or
+`com.apple.dt.Devices` for Xcode 27 Device Hub. Provide the simulator, build
+and exact flow to test.
 
 ## Manual checks
 
@@ -108,8 +97,6 @@ Pair the phone and run the intended build from Xcode before starting the test.
   screen is locked, then unlock the Mac yourself. Check that the report
   records the locked response, that the display did not change while
   locked, and that the worker reads a fresh app view before continuing.
-- **Physical iPhone.** Pair and unlock the phone, run a disposable build
-  from Xcode, and open **View Screen** for that exact phone in Device Hub.
-  Ask StudentCrew to test one reversible flow through `com.apple.dt.Devices`,
-  such as incrementing and resetting a test counter. Confirm both state
-  changes and that the report identifies the physical device.
+- **Native Stop.** While a disposable test is active, use the macOS Computer
+  Use Stop control. Verify that the session ends, the worker reports the stop,
+  and the app receives no further worker actions.
