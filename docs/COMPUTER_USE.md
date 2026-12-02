@@ -1,8 +1,9 @@
-# Native Mac app testing with AGY
+# Computer Use with Antigravity
 
 StudentCrew uses [LCU](https://github.com/amontlabs/lcu) on Apple Silicon macOS
-to connect Antigravity to the installed ChatGPT Computer Use runtime. LCU
-handles the connection and Antigravity handles the test on its own allowance.
+to connect Antigravity to the same Computer Use runtime that Codex uses in the
+ChatGPT desktop app. You choose which Mac apps the worker can access for a
+task. Antigravity uses its own allowance to operate those apps.
 The coordinator still uses its own allowance when you discuss or dispatch a
 task in Codex.
 
@@ -34,7 +35,7 @@ StudentCrew finds `lcu` on PATH or at `~/.local/share/lcu/current/bin/lcu`.
 Set `CREW_LCU` to the absolute executable path if you installed it elsewhere.
 The doctor checks tool discovery without a model prompt or an app action.
 
-## Test an app
+## Enable Computer Use for a task
 
 If StudentCrew cannot find a local development build, launch that build first.
 

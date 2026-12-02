@@ -59,7 +59,7 @@ profiles need the exact `quota_group` from `crew quota`.
 StudentCrew requests Claude Opus 5.5 at XHigh effort in a local Kiro V3
 session. The worker receives its brief once Herdr reports it ready. See the
 [Kiro startup check](LIVE_RESULTS.md#live-macos-checks) for the observed effort
-display and session command.
+at startup.
 
 - `--trust-workspace` skips the folder prompt for that launch and lets Kiro load
   the worktree’s configuration, including its hooks and MCP servers.
@@ -68,7 +68,7 @@ display and session command.
 
 Use the default profile with repositories whose Kiro configuration you trust.
 The personal override above lets Kiro ask for workspace and tool approvals.
-See [Kiro’s permissions documentation](https://kiro.dev/docs/cli/chat/permissions/).
+See [Kiro’s permissions documentation](https://kiro.dev/docs/permissions/).
 
 ## Default permissions
 

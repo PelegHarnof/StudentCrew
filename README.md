@@ -11,6 +11,16 @@ It’s built around the AI accounts you already have, including
 [student plans](docs/STUDENT_OFFERS.md). Each provider uses its own account and
 allowance.
 
+```mermaid
+flowchart LR
+    You --> Codex
+    Codex --> Worker["Kiro or AGY · own tab and worktree"]
+    Worker --> Report["Report · fresh AGY review for builds"]
+    Report --> Queue["Watcher · separate message queue"]
+    Queue --> Codex
+    Codex --> Approval["Your merge approval"]
+```
+
 ## Quick start
 
 You'll need Python 3.11+, Git, Herdr, Codex CLI, Kiro CLI 3, and the Antigravity
@@ -19,11 +29,12 @@ CLI. The [setup guide](docs/SETUP.md) covers platform support and installation.
 ```sh
 git clone https://github.com/PelegHarnof/StudentCrew.git
 cd StudentCrew
-./bin/setup
+./bin/setup            # Check installed tools without making changes
+./bin/setup --install  # Optional: review the plan and install missing tools
 ```
 
-Use `./bin/setup --install` to review and install missing tools. Sign in with
-`codex`, `kiro-cli login`, and `agy`. Open Herdr, then run this in a shell pane:
+Sign in with `codex`, `kiro-cli login`, and `agy`. Open Herdr, then run this in
+a shell pane:
 
 ```sh
 ./bin/coordinator
@@ -31,6 +42,11 @@ Use `./bin/setup --install` to review and install missing tools. Sign in with
 
 Give the coordinator a project path and a task. On native Windows, use
 `.\bin\setup.cmd` and `.\bin\coordinator.cmd`.
+
+For the optional `crew` shortcut in Zsh or Bash, run `./bin/install-alias` and
+follow the activation instructions. Use `crew` to open or attach to StudentCrew
+in Herdr, then run `crew` from its shell to start the coordinator.
+[Shell shortcut guide](docs/SHORTCUT.md).
 
 StudentCrew requests Claude Opus 5.5 at XHigh effort for Kiro and Gemini 4
 Hydrogen at High effort for Antigravity. Antigravity requests Auto mode.
@@ -47,8 +63,8 @@ Tell the coordinator to change the model or effort for future workers.
   work, open tasks, and decisions. [Catch-up commands](docs/CLI.md#catch-up).
 - **Check allowances.** StudentCrew shows available Kiro and Antigravity usage
   when the provider data is available. [Allowance checks](docs/QUOTAS.md).
-- **Test Mac apps with Antigravity.** AGY uses LCU to control apps you select,
-  including an iPhone Simulator window on your Mac.
+- **Give Antigravity workers Computer Use.** Enable Codex Computer Use for an
+  AGY task through LCU, with access to the Mac apps you select.
   [Computer Use guide](docs/COMPUTER_USE.md) · [LCU](https://github.com/amontlabs/lcu).
 
 ## Platform support
@@ -71,6 +87,6 @@ fixtures. Native Windows and Mac Computer Use are experimental.
 single-conversation workflow. [Herdr](https://github.com/herdrdev/herdr) provides
 the visible worker tabs. StudentCrew adapts allowance-reading techniques from
 [CodexBar](https://github.com/steipete/CodexBar) and uses
-[LCU](https://github.com/amontlabs/lcu) for optional Mac app testing.
+[LCU](https://github.com/amontlabs/lcu) for optional Computer Use with Antigravity.
 
 [MIT license](LICENSE) · [Upstream notices](third_party/README.md) · [Mission](MISSION.md)

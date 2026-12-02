@@ -36,10 +36,10 @@ Setup does not check sign-in, account or model access, the Herdr server and sock
 
 On native Windows, use `bin\live-check.cmd` instead. The optional `crew` shortcut has separate Bash/Zsh and PowerShell installers; see the [shortcut guide](SHORTCUT.md).
 
-## Optional native Mac testing
+## Optional Computer Use with Antigravity
 
-Native Mac app QA is optional. Install LCU, enable Computer Use in the
-ChatGPT desktop app, then run `./bin/crew computer doctor`.
+To let Antigravity use selected Mac apps, install LCU, enable Computer Use in
+the ChatGPT desktop app, then run `./bin/crew computer doctor`.
 [Computer Use](COMPUTER_USE.md) covers installation, macOS permissions, and
 Xcode Device Hub support.
 
@@ -53,7 +53,7 @@ login state; no CodexBar app or new tracking service is required. See
 | --- | --- | --- | --- |
 | Python | existing Homebrew: `brew install python@3.13`; otherwise manual, [python.org](https://www.python.org/downloads/macos/) | distribution packages found in the local index (`apt-get`, `dnf`; `pacman` installs `python`); otherwise manual | manual, [python.org](https://www.python.org/downloads/windows/) |
 | Git | existing Homebrew: `brew install git`; otherwise `xcode-select --install` (Apple's dialog) | `apt-get`, `dnf`, `pacman`, `zypper` or `apk` per [git-scm.com](https://git-scm.com/install/linux) | manual, [Git for Windows](https://git-scm.com/install/windows) |
-| Herdr | [install.sh](https://herdr.dev/docs/install/) | install.sh | [install.ps1](https://herdr.dev/docs/windows-beta/) |
+| Herdr | [install.sh](https://herdr.dev/tui/docs/install/) | install.sh | [install.ps1](https://herdr.dev/tui/docs/windows-beta/) |
 | Codex CLI | [install.sh](https://developers.openai.com/codex/cli) | install.sh | install.ps1 |
 | Kiro CLI | [install](https://kiro.dev/docs/cli/) (bash) | install (bash; needs `unzip`) | install.ps1 (x64 MSI only) |
 | Antigravity CLI | [install.sh](https://antigravity.google/product/antigravity-cli/) (bash) | install.sh (bash) | install.ps1 |
@@ -77,7 +77,7 @@ Use WSL 2; WSL 1 is refused. Clone the repository in your Linux home (`~/…`), 
 
 ### Native Windows (experimental)
 
-Herdr documents native Windows as [generally available with limitations](https://herdr.dev/docs/windows-beta/). Kiro CLI's Windows installer provides only an x64 MSI, Kiro documents Windows 11 with PowerShell, and Kiro is not in Herdr's Windows integration-install list (Herdr tracks Kiro's state without an integration). Nobody has run the full StudentCrew workflow on native Windows yet. What StudentCrew changes there:
+Herdr documents native Windows as [generally available with limitations](https://herdr.dev/tui/docs/windows-beta/). Kiro CLI's Windows installer provides only an x64 MSI, Kiro documents Windows 11 with PowerShell, and Kiro is not in Herdr's Windows integration-install list (Herdr tracks Kiro's state without an integration). Nobody has run the full StudentCrew workflow on native Windows yet. What StudentCrew changes there:
 
 - `bin\coordinator.cmd`, `bin\crew.cmd`, `bin\live-check.cmd` and `bin\setup.cmd` replace the POSIX scripts.
 - The watcher tab starts in `bin\` and runs `.\crew-watch.cmd`, a command that is valid in PowerShell and cmd.exe. The interpreter and coordinator pane are passed as `herdr tab create --env` values, never as typed text.
