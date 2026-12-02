@@ -1,6 +1,6 @@
 # Routing rules
 
-Read these before every `crew spawn`. Pick the best-fitting rule; if none fits, use the default. The captain can override any task by naming an agent. "Claude" means `--agent kiro` (Claude Opus 5.5, all tools trusted), not a standalone Claude Code session.
+Read these before every `crew spawn`. Pick the best-fitting rule; if none fits, use the default. The captain can override any task by naming an agent. Kiro defaults to Claude Opus 5.5 at XHigh effort in a trusted local V3 worker session.
 
 | When the task is… | Use | Why |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Read these before every `crew spawn`. Pick the best-fitting rule; if none fits, 
 
 Default: `--agent agy --kind build` for small work, `--agent kiro --kind build` when in doubt about difficulty.
 
-Every `build` is reviewed automatically by AGY in a fresh session (pass `--no-review` only for trivial changes).
+Each build gets an automatic AGY review by default. If the builder revises the change, the existing reviewer can review it again.
 
 Dispatch checks built-in Kiro/AGY allowances before creating a worktree. Use
 `crew quota` for current balances; CodexBar is not required. A known exhausted
@@ -24,8 +24,7 @@ explicitly and explain any switch; custom AGY models need an exact quota_group.
 For native Mac app QA, add `--computer-app <bundle-id>` to an AGY `test` dispatch
 (repeat for each app). Specify the build, initial state, exact flows, expected
 results and evidence location in the task. Simulator uses
-`com.apple.iphonesimulator` when installed; Xcode 27 Device Hub uses
-`com.apple.dt.Devices` for both simulator and paired physical-phone interaction.
+`com.apple.iphonesimulator` when installed; use `com.apple.dt.Devices` to test through Xcode 27 Device Hub.
 Run `crew computer doctor` once if capability
 is uncertain. The app controller starts no Codex model; AGY supplies reasoning.
 See docs/COMPUTER_USE.md. Keep unattended tests scoped to the owner's request.

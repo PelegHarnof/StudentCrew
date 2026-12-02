@@ -2,7 +2,7 @@
 
 Normally you speak to the launched coordinator and it uses these commands.
 Run them from the source checkout as `./bin/crew …`, or as `crew …` after the
-[optional shortcut](SHORTCUT.md). Native Windows uses `bin\crew.cmd …`.
+[optional shortcut](SHORTCUT.md). Native Windows uses `.\bin\crew.cmd …`.
 `--help` on a command is the authority for its current options.
 
 ## Read local state
@@ -12,6 +12,7 @@ Run them from the source checkout as `./bin/crew …`, or as `crew …` after th
 | `crew status` | Open tasks and watcher health; checks live agents when inside Herdr |
 | `crew summary` | Recorded catch-up: attention items, reports, pending merge approval, running tasks and recent completions |
 | `crew summary --hours 168 --limit 20` | A week of recent activity, with up to 20 tasks per section; all open tasks are eligible |
+| `crew models` | Effective model and effort for each worker profile |
 | `crew report <id>` | Worker report, review and available diff details; uses archived text after cleanup |
 | `crew quota` | Kiro/AGY remaining allowances and resets, using the short-lived normalized cache |
 | `crew quota --agent kiro --refresh --json` | Refresh one provider and print structured balances |
@@ -19,10 +20,21 @@ Run them from the source checkout as `./bin/crew …`, or as `crew …` after th
 | `crew doctor` | Installed tool versions, configuration and watcher information |
 | `crew computer doctor` | Native Mac controller/tool discovery; no model request or app action |
 
-`summary` reads recorded state without model calls or consuming queued notices.
-It is a shell command, not a registered `/summary` slash command. Ask the
-coordinator “catch me up” to use it conversationally. Old reports deleted before
-preservation was added cannot be reconstructed automatically.
+## Catch up
+
+Type `$summary` in the coordinator, or ask “catch me up.” The checkout includes
+the shortcut as a Codex skill.
+
+From a shell, `./bin/crew summary` reads recorded state directly without a model
+call or consuming queued notices. Old reports deleted before preservation was
+added cannot be reconstructed automatically.
+
+## Change worker models
+
+Run `crew models --agent kiro --effort high` or tell the coordinator to make the
+change. For Antigravity, use the `agy` profile for regular workers and reviewers
+and `agy-unattended` for explicitly authorized unattended tests.
+[Model settings and examples](CONFIGURATION.md#model-and-effort).
 
 ## Work inside Herdr
 
@@ -35,7 +47,8 @@ preservation was added cannot be reconstructed automatically.
 ```
 
 Kinds available for direct dispatch are `build`, `scout` and `test`. Build review
-is automatic by default. `--task-file` accepts a written brief instead of
+is automatic by default. The worker gets its brief as soon as Herdr reports it
+ready. `--task-file` accepts a written brief instead of
 `--task`. `--base` selects the starting commit and `--target` records the branch
 for an approved merge. Task IDs are permanent, including after cleanup.
 
@@ -43,7 +56,9 @@ For native app tests, add `--computer-app <bundle-id>` to an AGY `test` dispatch
 Repeat it for each authorized app. [Computer Use](COMPUTER_USE.md) explains
 requirements, unattended permissions and example flows.
 
-Merge after the owner approves.
+The coordinator can open a pull request for review or assign a build worker
+to open it. The merge still requires the owner's explicit approval, whether
+it goes through GitHub or the local command below.
 
 ```sh
 ./bin/crew merge login-fix
@@ -52,7 +67,7 @@ Merge after the owner approves.
 `merge` checks the recorded target and project cleanliness. When you're finished
 with the task, optionally run `./bin/crew done login-fix`. It stops the workers,
 saves their final briefs and reports, then removes the worktree. Branches with
-commits are kept by default. Save extra evidence before cleanup. [Preservation and cleanup](PRESERVATION.md).
+commits are kept by default. Cleanup stops if uncommitted work, Git-ignored files outside `.crew`, or extra task evidence would be removed. [Preservation and cleanup](PRESERVATION.md).
 
 The watcher starts on dispatch. Run `crew rebind` inside the coordinator that
 should receive pending notices after a restart.

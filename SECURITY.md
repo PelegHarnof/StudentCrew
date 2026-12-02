@@ -4,9 +4,7 @@ StudentCrew coordinates external coding agents. Their tools can read files, run 
 
 ## Supported versions
 
-StudentCrew is an early source-checkout project with no published release series.
-Security fixes target `main`; feature branches and older commits do not have a
-separate maintenance policy. Check the latest default branch when reporting.
+Security fixes target `main`. Use the latest default branch when reporting.
 
 ## Reporting a vulnerability
 
@@ -19,20 +17,24 @@ Never put credentials, tokens or private data in an issue, pull request or repor
 
 ## Defaults to be aware of
 
-- The `kiro` profile runs with `--trust-all-tools`, so Kiro runs commands and edits files without per-tool confirmation. To restore approvals, override the profile in `config/agents.local.json` (see the README).
-- AGY keeps its tool approvals. StudentCrew registers each exact crew worktree as a trusted AGY folder; this skips only the folder-trust dialog ([details](docs/AGY_TRUST.md)). The `agy-unattended` profile skips tool approvals and should be used only with explicit consent per task.
+- The `kiro` profile trusts the worktree's configuration for one launch and uses `--trust-all-tools`. Kiro can run approved tool actions, including commands and file edits, without asking each time. Use this profile with repositories whose Kiro configuration you trust. [Kiro worker permissions](docs/CONFIGURATION.md#kiro-worker-permissions).
+- The regular AGY profile requests [Auto mode](https://antigravity.google/docs/cli/modes/),
+  which can approve workspace edits and safe commands on supported setups.
+  StudentCrew registers the exact worktree for AGY and, for a native app test,
+  the task's MCP directory. The `agy-unattended` profile skips tool approvals and requires
+  explicit consent per task. [AGY trust](docs/AGY_TRUST.md).
 - Codex keeps its own sandbox.
 - Notifications default to Codex's message queue through an authenticated loopback connection dedicated to this coordinator. The launcher keeps its random token in a temporary private file and removes it when the coordinator exits. Delivery failures remain queued; there is no fallback to typing into the terminal. An explicit legacy `wake.mode: herdr` setting still types into the input. Unattended wake-up and owner-confirmed draft preservation passed live; [validation scope](docs/LIVE_RESULTS.md) records remaining gaps.
 - Kiro allowance checks read existing CLI credentials in read-only mode and send
-  usage requests only to allowlisted regional endpoints, refusing redirects. A
-  guarded V2 CLI fallback uses the CLI's normal authentication. AGY uses its
+  usage requests only to allowlisted regional endpoints, refusing redirects.
+  When a balance is unknown, check `/usage` in your Kiro tab. AGY uses its
   built-in structured usage command. Only normalized balances are cached; tokens
   and account identity are not. These checks are not a hard billing cap.
-- Native Computer Use is opt-in for selected AGY test apps. The adapter accepts
-  only exact app-use consent for an already selected app; unknown forms decline.
-  It preserves the controller's restrictions and user stop requests. The signed
-  controller process runs outside the Codex tool sandbox, and app scoping is not
-  an OS security boundary for a worker with shell access. [Details](docs/COMPUTER_USE.md).
+- Native Computer Use is opt-in for selected AGY test apps through LCU.
+  StudentCrew exposes fixed operations for the selected apps and accepts
+  recognized low-risk native app consent once per call. It preserves runtime
+  restrictions and user stop requests. Scope applies to StudentCrew's tools.
+  AGY keeps its configured shell and file permissions. [Details](docs/COMPUTER_USE.md).
 - Unexpected sign-in, folder, tool or OS-privacy prompts should remain for the
   owner. Per-task native app-use consent is limited to the scope described above.
 

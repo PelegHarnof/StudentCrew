@@ -1,6 +1,11 @@
 # Automatic updates without terminal input
 
-The default `codex-queue` wake mode sends worker notices directly to the coordinator's Codex session. It does not submit keystrokes to the input where you compose a message. Automatic unattended wake-up and user-confirmed preservation of an unfinished draft passed in a real Herdr terminal on November 4. Isolated authenticated server restart and queue recovery also passed; that is a separate check from restarting the full interactive Herdr coordinator.
+The default `codex-queue` wake mode sends worker notices directly to the
+coordinator's Codex session. It does not submit keystrokes to the input where
+you compose a message. A live Herdr test verified that an unfinished draft
+stayed intact as the coordinator received a worker update. A separate live
+test verified that two notices queued while the coordinator was closed arrived
+once each after resuming and rebinding.
 
 ## Launch and delivery
 

@@ -14,7 +14,7 @@ You need the repository files first. Clone them with Git (`git clone https://git
 | Native Windows (experimental) | `bin\setup.cmd` (or `bin\setup.ps1`) | `bin\setup.cmd --install` |
 
 - **Default:** local inspection and a plan. No downloads, installs, settings or profile writes, sign-in or model requests. It does not start Herdr, and on macOS it never runs Apple's `/usr/bin/git` or `/usr/bin/python3` stubs, which would open the Command Line Tools installer.
-- **`--install`:** shows the exact commands, sources and effects, asks once, runs only those steps, then checks again with a refreshed PATH. It reports what installed, what failed, and what is still manual. Completed installs are kept, so you can fix a failure and run it again.
+- **`--install`:** shows the exact commands, sources and effects and asks before installing. On macOS, Linux and WSL, missing Python is a separate first step with its own confirmation. Setup rechecks with a refreshed PATH. It reports what installed, what failed, and what is still manual. Completed installs are kept, so you can fix a failure and run it again.
 - **`--install --yes`:** accepts the shown plan without asking. `--yes` on its own is refused; it never turns a check into an install. Neither flag skips your OS password, a Windows administrator prompt or a vendor sign-in.
 
 The entry points work before Python is installed. They choose a Python 3.11 or newer the same way every launcher does (`bin/_python.sh`, `bin\_python.cmd`): `CREW_PYTHON` if set, then `python3`, `python3.14` … `python3.11`, then `python`. On Windows the order is the `py` launcher, then `python.exe`. A `python3` that is too old is skipped instead of hiding a newer versioned one. `bin/crew`, `bin/live-check` and the watcher all use the interpreter selected this way. The Microsoft Store `python.exe` aliases are never run.
@@ -27,22 +27,21 @@ The entry points work before Python is installed. They choose a Python 3.11 or n
 | Git | `git` | `rev-parse --path-format=absolute` ([Git 2.31](https://github.com/git/git/blob/master/Documentation/RelNotes/2.31.0.adoc); `--end-of-options` came in [2.30](https://github.com/git/git/blob/master/Documentation/RelNotes/2.30.0.adoc)) |
 | Herdr | `herdr` | `agent start --kind` lists the configured agent kinds. `tab create` has `--cwd --label --no-focus --env`. Cleanup uses `pane process-info --pane`. |
 | Codex CLI | `codex` | `--remote`, `--remote-auth-token-env`; `app-server --listen --ws-auth --ws-token-file`; `queue --thread --message --remote --remote-auth-token-env` for queued updates |
-| Kiro CLI | `kiro-cli` | the flags in your `kiro` profile, from `kiro-cli chat --help` |
-| Antigravity CLI | `agy` | the flags in your `agy` profile; `agy-unattended`'s extra flag is optional |
+| Kiro CLI 3 | `kiro-cli` | major version and the configured flags in `kiro-cli chat --help` |
+| Antigravity CLI | `agy` | configured flags, including `--mode` for the packaged `agy` profile. Auto needs a supported CLI version, account and sandbox. See [model and permission settings](CONFIGURATION.md). |
 
 Each tool is reported as `ok`, `missing`, `broken` (found but does not run), `incompatible` (lacks a required option), `not-on-path` (installed in the vendor's default folder, which is not on PATH), `windows-binary` (WSL found the Windows copy) or `apple-stub`. Extra copies later on PATH are listed. Setup never overwrites a broken or incompatible tool; it tells you which copy is in the way and, when the path makes it obvious (inside `node_modules` or Homebrew's Cellar), which installer to update it with. Otherwise the owner is reported as unknown. Homebrew is optional and its absence is not an error.
 
-Setup does not check sign-in, account or model access, the Herdr server and socket, or the full crew workflow. `crew doctor` does not either. After setup, sign in to each agent yourself (`codex` once, `kiro-cli login`, `agy` once in a browser), then run `./bin/live-check` from a plain Herdr shell. It sends AGY one small real prompt; `--kiro` also spends Kiro credits.
+Setup does not check sign-in, account or model access, the Herdr server and socket, or the full crew workflow. `crew doctor` does not either. After setup, sign in to each agent yourself (`codex` once, `kiro-cli login`, `agy` once in a browser), then run `./bin/live-check` from a plain Herdr shell. It sends AGY a small test prompt. The optional `--kiro` check uses the configured Kiro profile and consumes Kiro credits. [Kiro worker permissions](CONFIGURATION.md#kiro-worker-permissions).
 
 On native Windows, use `bin\live-check.cmd` instead. The optional `crew` shortcut has separate Bash/Zsh and PowerShell installers; see the [shortcut guide](SHORTCUT.md).
 
 ## Optional native Mac testing
 
-The basic crew does not require Computer Use. For native app QA, separately
-install/enable the OpenAI desktop Computer Use runtime and its signed launcher,
-then run `./bin/crew computer doctor`. Setup does not install that proprietary
-runtime or grant OS privacy permissions. [Computer Use](COMPUTER_USE.md) explains
-its prerequisites, experimental status and Xcode Device Hub support.
+Native Mac app QA is optional. Install LCU, enable Computer Use in the
+ChatGPT desktop app, then run `./bin/crew computer doctor`.
+[Computer Use](COMPUTER_USE.md) covers installation, macOS permissions, and
+Xcode Device Hub support.
 
 Kiro/AGY usage checks are built in. They reuse the installed CLIs and existing
 login state; no CodexBar app or new tracking service is required. See
@@ -59,7 +58,7 @@ login state; no CodexBar app or new tracking service is required. See
 | Kiro CLI | [install](https://kiro.dev/docs/cli/) (bash) | install (bash; needs `unzip`) | install.ps1 (x64 MSI only) |
 | Antigravity CLI | [install.sh](https://antigravity.google/product/antigravity-cli/) (bash) | install.sh (bash) | install.ps1 |
 
-Vendor scripts are downloaded over HTTPS with `curl` (20 s to connect, 300 s limit) to a temporary file and run unmodified with the shell they declare. Each one checks its own download against the vendor's release checksums. StudentCrew pins no versions or checksums. On Windows they run as `powershell -NoProfile -ExecutionPolicy Bypass -Command "irm … | iex"`, the vendors' documented form; the policy bypass applies to that one process only. An installer that runs longer than `CREW_SETUP_INSTALL_TIMEOUT` seconds (default 1800) is stopped and reported as failed. Setup adds no third-party package repositories, does not install Homebrew, does not replace the system Python and does not enable WSL. On Linux, vendor installers are run only on x86_64/arm64 with glibc; other C libraries (for example Alpine's musl) and architectures get manual instructions. Use `winget` or Chocolatey yourself if you prefer; git-scm.com notes that those Git packages are not maintained by Git for Windows.
+Vendor scripts are downloaded over HTTPS with `curl` (20 s to connect, 300 s limit) to a temporary file and run unmodified with the shell they declare. The vendors control the current installer versions and their verification steps. On Windows they run as `powershell -NoProfile -ExecutionPolicy Bypass -Command "irm … | iex"`, the vendors' documented form; the policy bypass applies to that one process only. An installer that runs longer than `CREW_SETUP_INSTALL_TIMEOUT` seconds (default 1800) is stopped and reported as failed. Setup adds no third-party package repositories, does not install Homebrew, does not replace the system Python and does not enable WSL. On Linux, vendor installers are run only on x86_64/arm64 with glibc; other C libraries (for example Alpine's musl) and architectures get manual instructions. Use `winget` or Chocolatey yourself if you prefer; git-scm.com notes that those Git packages are not maintained by Git for Windows.
 
 ## Platform status
 
