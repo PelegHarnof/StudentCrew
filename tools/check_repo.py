@@ -11,8 +11,7 @@ import tomllib
 from urllib.parse import unquote, urlsplit
 
 REQUIRED = {"README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE",
-            "third_party/README.md", "third_party/CodexBar-LICENSE",
-            "third_party/claude-codex-computer-use-LICENSE"}
+            "third_party/README.md", "third_party/CodexBar-LICENSE"}
 PRIVATE_DIRS = {"state", "private", "local", "planning", "research", "archive", ".crew", ".venv"}
 
 

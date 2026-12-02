@@ -15,5 +15,5 @@ include docs/COORDINATOR.md docs/AGY_TRUST.md docs/COMPUTER_USE.md
 include docs/NOTIFICATIONS.md docs/PRESERVATION.md docs/QUOTAS.md
 include docs/LIVE_RESULTS.md docs/PORTABILITY.md docs/STUDENT_OFFERS.md docs/RELEASING.md
 include tools/check_repo.py tools/check_artifacts.py
-include third_party/README.md third_party/CodexBar-LICENSE third_party/claude-codex-computer-use-LICENSE
+include third_party/README.md third_party/CodexBar-LICENSE
 global-exclude *.py[cod] .DS_Store
