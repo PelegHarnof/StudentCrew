@@ -36,6 +36,8 @@
 
 - Protect Git-ignored local files during ordinary worktree cleanup.
 - Preserve accepted notification delivery when a local event log write fails.
+- Load scoped LCU tools for interactive Antigravity tests after a startup turn
+  and register the exact MCP directory for workspace trust.
 - Discover running Mac development builds and require a fresh app state after a locked-screen response.
 
 - Premature missing-report notices when AGY is temporarily idle during background

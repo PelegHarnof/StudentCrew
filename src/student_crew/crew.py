@@ -715,6 +715,7 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
         task["target_branch"] = target_branch
     save(task)  # from here on `crew done <id>` can clean up whatever was created
 
+    computer_workspace = None
     try:
         require_local_crew_dir(crew_dir)
         crew_dir.mkdir(exist_ok=True)
@@ -750,9 +751,18 @@ def spawn(tid, agent, repo, kind, text, *, base="HEAD", target=None, review=None
         if profile.get("kind") == "agy" and cfg.get("trust_agy_worktrees", True):
             try:
                 trust_agy_worktree(worktree)
+                if computer_workspace:
+                    trust_agy_worktree(computer_workspace)
             except OSError as error:
                 raise CrewError(f"Failed to register AGY trust for {worktree}: {error}")
         started = start_worker(task, profile)
+        if computer_workspace:
+            # Some AGY versions expose workspace MCP tools from the second turn.
+            started = herdr("agent", "prompt", task["name"],
+                            "Reply READY. This startup check needs no tools or actions.",
+                            "--wait", "--timeout", "45000", timeout=55)
+            if (started.get("agent") or {}).get("agent_status") == "blocked":
+                raise CrewError("AGY was blocked during Computer Use startup", code="agent_not_ready")
     except CrewError as error:
         task.pop("starter_pid", None)
         task["phase"] = "blocked" if error.code == "agent_not_ready" else "failed"

@@ -50,7 +50,11 @@ FAKE_HERDR = textwrap.dedent(r'''
         agent = next((a for a in s["agents"].values() if target in (a["name"], a["pane_id"])), None)
         if agent is None: fail("agent_not_found", target)
         agent.setdefault("prompts", []).append(args[3])
-        if agent["name"] != "coordinator": agent["agent_status"] = "working"
+        if "--wait" in args:
+            agent["completion_seq"] += 1
+            agent["agent_status"] = "done"
+        elif agent["name"] != "coordinator":
+            agent["agent_status"] = "working"
         out({"type": "agent_prompted", "agent": agent})
     if cmd == ["agent", "list"]:
         out({"type": "agent_list", "agents": list(s["agents"].values())})
@@ -699,6 +703,15 @@ def test_computer_test_launch_uses_only_task_local_mcp_workspace(env, monkeypatc
     server = cfg["mcpServers"]["studentcrew-computer"]
     assert server["args"][-2:] == ["--allow-app", "com.apple.calculator"]
     assert server["env"] == {"CREW_LCU": "fake-lcu"}
+    assert set(server["tools"]) == {*computer.OPERATIONS, "list_apps"}
+    assert all(tool == {"eager": True} for tool in server["tools"].values())
+    trusted = json.loads(crew.agy_settings_path().read_text())["trustedWorkspaces"]
+    assert trusted == [str(Path(task["worktree"])), str(directory)]
+    assert fake.state["agents"][task["name"]]["prompts"] == [
+        "Reply READY. This startup check needs no tools or actions.",
+        crew.kickoff(task),
+    ]
+    assert task["seq"] == 1
     assert "get_app_state before each action" in (Path(task["worktree"]) / ".crew/calculator.brief.md").read_text()
     crew.done("calculator")
 

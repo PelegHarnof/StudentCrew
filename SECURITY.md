@@ -20,8 +20,8 @@ Never put credentials, tokens or private data in an issue, pull request or repor
 - The `kiro` profile trusts the worktree's configuration for one launch and uses `--trust-all-tools`. Kiro can run approved tool actions, including commands and file edits, without asking each time. Use this profile with repositories whose Kiro configuration you trust. [Kiro worker permissions](docs/CONFIGURATION.md#kiro-worker-permissions).
 - The regular AGY profile requests [Auto mode](https://antigravity.google/docs/cli/modes/),
   which can approve workspace edits and safe commands on supported setups.
-  StudentCrew separately registers each exact crew worktree as a trusted AGY
-  folder. The `agy-unattended` profile skips tool approvals and requires
+  StudentCrew registers the exact worktree for AGY and, for a native app test,
+  the task's MCP directory. The `agy-unattended` profile skips tool approvals and requires
   explicit consent per task. [AGY trust](docs/AGY_TRUST.md).
 - Codex keeps its own sandbox.
 - Notifications default to Codex's message queue through an authenticated loopback connection dedicated to this coordinator. The launcher keeps its random token in a temporary private file and removes it when the coordinator exits. Delivery failures remain queued; there is no fallback to typing into the terminal. An explicit legacy `wake.mode: herdr` setting still types into the input. Unattended wake-up and owner-confirmed draft preservation passed live; [validation scope](docs/LIVE_RESULTS.md) records remaining gaps.

@@ -32,8 +32,8 @@ Use `./bin/setup --install` to review and install missing tools. Sign in with
 Give the coordinator a project path and a task. On native Windows, use
 `.\bin\setup.cmd` and `.\bin\coordinator.cmd`.
 
-Kiro defaults to Claude Opus 5.5 at XHigh effort. Antigravity defaults to
-Gemini 4 Hydrogen at High effort and launches in Auto mode where supported.
+StudentCrew requests Claude Opus 5.5 at XHigh effort for Kiro and Gemini 4
+Hydrogen at High effort for Antigravity. Antigravity requests Auto mode.
 Tell the coordinator to change the model or effort for future workers.
 [Model and permission settings](docs/CONFIGURATION.md).
 

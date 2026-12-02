@@ -54,6 +54,11 @@ apps involved in a test. Computer Use is attached only to AGY `test` tasks.
 
 The native MCP configuration lives inside `.crew/computer/.agents/` in that
 worker's worktree. AGY receives this as an extra workspace using `--add-dir`.
+StudentCrew registers both exact directories for AGY workspace trust so the
+interactive worker loads the selected tools. The worker receives a short
+startup prompt before the test brief so AGY can expose MCP tools that are
+missing on the first interactive turn. If you turn automatic trust off,
+review any prompts for both directories.
 StudentCrew creates a fresh `.crew/computer` directory and stops dispatch if
 that path already exists or `.crew` redirects outside the worktree.
 This uses [AGY's workspace MCP discovery](https://antigravity.google/docs/settings?tab=cli#other-configuration-files).
@@ -93,3 +98,18 @@ Use the same general desktop controller; no mobile-specific MCP is required.
 Apple documents the feature in
 [Interacting with your app in Device Hub](https://developer.apple.com/documentation/xcode/interacting-with-your-app-in-device-hub).
 Pair the phone and run the intended build from Xcode before starting the test.
+
+
+## Manual checks
+
+- **Locked screen.** Use a disposable Calculator task and agree on a pause
+  before the worker's next action. Lock the Mac with Control–Command–Q
+  during that pause. Let the worker attempt the agreed action while the
+  screen is locked, then unlock the Mac yourself. Check that the report
+  records the locked response, that the display did not change while
+  locked, and that the worker reads a fresh app view before continuing.
+- **Physical iPhone.** Pair and unlock the phone, run a disposable build
+  from Xcode, and open **View Screen** for that exact phone in Device Hub.
+  Ask StudentCrew to test one reversible flow through `com.apple.dt.Devices`,
+  such as incrementing and resetting a test counter. Confirm both state
+  changes and that the report identifies the physical device.

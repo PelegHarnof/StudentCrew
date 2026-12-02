@@ -141,6 +141,7 @@ def settings(bundle_ids):
         args.extend(["--allow-app", app])
     return {"mcpServers": {"studentcrew-computer": {
         "command": sys.executable, "args": args, "env": {"CREW_LCU": str(lcu)},
+        "tools": {name: {"eager": True} for name in (*OPERATIONS, "list_apps")},
     }}}
 
 

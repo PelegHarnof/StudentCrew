@@ -1,14 +1,18 @@
 # Automatic AGY Worktree Trust
 
-StudentCrew automatically registers newly created git worktrees in Google Antigravity's (`agy`) trusted workspaces list so that AGY tasks and reviewers start up without blocking on the interactive folder trust dialog.
+StudentCrew automatically registers worker Git worktrees in Antigravity's
+trusted workspaces list. A native app test also registers the exact
+`.crew/computer` directory it gives to Antigravity for MCP discovery.
 
 ## Scope
 
 - **Crew-created worktrees only**: Automatic registration applies strictly to worktrees created and managed by StudentCrew—including worker branches (`crew/<id>`), external repositories passed via `--repo`, and automatic review runs.
 - **Standalone AGY untouched**: Invoking `agy` manually or independently in outside repositories or directories retains standard AGY behavior; StudentCrew does not modify settings for non-Crew folders.
-- **Per-worktree trust**: StudentCrew records only the concrete, canonical worktree path (`Path.resolve()`). It never registers wildcards, entire parent directories, home directories, or root.
+- **Exact paths**: StudentCrew records the canonical worktree path and, for
+  native app tests, the canonical `.crew/computer` path.
 - **Same path for Herdr and AGY**: new worktrees are created under the resolved `CREW_WORKTREES` folder, so the cwd Herdr gives the agent's tab is exactly the path that was trusted, even if that folder is reached through a symlink. This was checked with a symlinked folder in an isolated fixture, not in a live AGY run.
-- **Entries stay**: `crew done` does not remove a worktree's entry from `trustedWorkspaces`; the path no longer exists afterwards.
+- **Entries stay**: `crew done` removes the worktree. Its trust entries remain
+  in `trustedWorkspaces`.
 
 ## Tool Permissions & Sandboxing
 
@@ -55,7 +59,9 @@ To disable this behavior and require manual interactive folder trust prompts for
 }
 ```
 
-When disabled, AGY starts with standard behavior and Herdr/the watcher will report any blocking startup trust prompt.
+When disabled, AGY starts with standard behavior and Herdr reports blocking
+startup prompts. For a native app test, review trust for the worktree and the
+`.crew/computer` directory before expecting the test tools in `/mcp`.
 
 ## Concurrency Note
 

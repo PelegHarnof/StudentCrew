@@ -56,8 +56,10 @@ profiles need the exact `quota_group` from `crew quota`.
 
 ## Kiro worker permissions
 
-StudentCrew opens a local Kiro V3 session with Claude Opus 5.5 at XHigh effort.
-The worker receives its brief once Herdr reports it ready.
+StudentCrew requests Claude Opus 5.5 at XHigh effort in a local Kiro V3
+session. The worker receives its brief once Herdr reports it ready. See the
+[Kiro startup check](LIVE_RESULTS.md#live-macos-checks) for the observed effort
+display and session command.
 
 - `--trust-workspace` skips the folder prompt for that launch and lets Kiro load
   the worktree’s configuration, including its hooks and MCP servers.
@@ -74,7 +76,7 @@ See [Kiro’s permissions documentation](https://kiro.dev/docs/cli/chat/permissi
 | --- | --- |
 | Codex coordinator | Keeps its own sandbox and approval controls. Worktree or Herdr socket access may need a grant there. |
 | Kiro | Local V3 with workspace and tool trust for the worker session. |
-| AGY | Launches with `--mode=auto`. Where available, Antigravity auto-approves workspace edits and safe commands and can still ask for sensitive actions. Exact crew worktrees are added to folder trust. |
+| AGY | Launches with `--mode=auto`. Where available, Antigravity auto-approves workspace edits and safe commands and can still ask for sensitive actions. Folder trust covers the exact worktree and any task-local Mac test MCP directory. |
 | `agy-unattended` | Skips AGY tool approvals; use only for a task explicitly authorized to run that way. |
 | Native Computer Use | Available only on selected AGY test tasks, with explicit app bundle IDs and finite budgets. It is not an OS sandbox for the worker. |
 
@@ -86,6 +88,9 @@ Worktrees isolate Git changes. Provider permissions control tool access.
 Antigravity falls back to its Default mode when Auto is unavailable for the
 account, platform or terminal sandbox. See
 [Google's execution modes](https://antigravity.google/docs/cli/modes/).
+In an interactive AGY worker, check the status bar or `/config` for the current
+mode. In CLI 1.5.21, headless `-p` can print a fallback warning before sign-in
+even when Auto takes effect afterward. See [live results](LIVE_RESULTS.md).
 
 Set `trust_agy_worktrees` to `false` to require folder-trust prompts for each
 worktree. [AGY trust](AGY_TRUST.md) documents exact paths, backups and concurrency.
