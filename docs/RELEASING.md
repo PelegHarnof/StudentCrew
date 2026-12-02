@@ -35,8 +35,8 @@ The checks reduce mistakes; they do not establish that history is safe to make
 public in every respect. The owner should review what publication exposes,
 including Git author metadata.
 
-The initial release's live validation focuses on Apple Silicon macOS. Review
-the [live results](LIVE_RESULTS.md) to confirm what the release has exercised.
+Live release validation focuses on Apple Silicon macOS. See
+[platform support](SETUP.md#platform-status) for coverage.
 Review setup's official installer links, configured model access and
 [student-program links](STUDENT_OFFERS.md) before each release.
 

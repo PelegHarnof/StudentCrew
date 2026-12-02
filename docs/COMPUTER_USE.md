@@ -81,23 +81,14 @@ automatically, since it may already have happened.
 
 The app limit applies to StudentCrew's MCP tools. Antigravity keeps its
 configured shell and file permissions. LCU compatibility depends on your
-installed ChatGPT app version. Check the [validation record](LIVE_RESULTS.md)
-for verified flows.
+installed ChatGPT app version.
+
+If the Mac locks during a task, unlock it and have the worker read a fresh
+app view before continuing. Press Control–C in the Antigravity worker tab to
+interrupt its current turn.
 
 ## Simulator
 
 Use `com.apple.iphonesimulator` for the standalone Simulator or
 `com.apple.dt.Devices` for Xcode 27 Device Hub. Provide the simulator, build
 and exact flow to test.
-
-## Manual checks
-
-- **Lock and unlock.** Use a disposable Calculator task and pause the worker
-  before its next app view. Lock the Mac with Control–Command–Q, have the
-  worker attempt to read Calculator, then unlock the Mac yourself. Record
-  the actual tool response and verify that the worker reads a fresh app view
-  before continuing.
-- **Interrupt a worker.** Pause the worker before its next Calculator action
-  and press Control–C in the Antigravity worker tab. Verify that the turn
-  ends before the planned action. The automated suite separately checks
-  how the bridge handles an explicit native Stop response from LCU.

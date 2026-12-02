@@ -24,7 +24,12 @@ Never put credentials, tokens or private data in an issue, pull request or repor
   the task's MCP directory. The `agy-unattended` profile skips tool approvals and requires
   explicit consent per task. [AGY trust](docs/AGY_TRUST.md).
 - Codex keeps its own sandbox.
-- Notifications default to Codex's message queue through an authenticated loopback connection dedicated to this coordinator. The launcher keeps its random token in a temporary private file and removes it when the coordinator exits. Delivery failures remain queued; there is no fallback to typing into the terminal. An explicit legacy `wake.mode: herdr` setting still types into the input. Unattended wake-up and owner-confirmed draft preservation passed live; [validation scope](docs/LIVE_RESULTS.md) records remaining gaps.
+- Notifications default to Codex's message queue through an authenticated
+  loopback connection dedicated to the coordinator. The launcher stores the
+  connection token in a temporary private file and removes it when the
+  coordinator exits. Delivery failures remain queued for retry. The legacy
+  `wake.mode: herdr` setting submits terminal input when explicitly enabled.
+  [Notification settings and recovery](docs/NOTIFICATIONS.md).
 - Kiro allowance checks read existing CLI credentials in read-only mode and send
   usage requests only to allowlisted regional endpoints, refusing redirects.
   When a balance is unknown, check `/usage` in your Kiro tab. AGY uses its

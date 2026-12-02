@@ -10,4 +10,4 @@
 The shell shortcut supports Bash, Zsh, and PowerShell. Use the
 [standard launcher](SETUP.md) in other shells. See the
 [setup guide](SETUP.md#installation-sources) for installer architecture and platform
-requirements and the [validation guide](LIVE_RESULTS.md) for test coverage.
+requirements and [platform status](SETUP.md#platform-status) for coverage.
