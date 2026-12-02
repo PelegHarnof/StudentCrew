@@ -24,7 +24,9 @@ source and wheel contents, license notices, and Git history for common secrets.
   and the [upstream report](https://github.com/google-antigravity/antigravity-cli/issues/1787).
 - Worker reports woke the coordinator without submitting its unfinished draft.
   A separate local-server test verified retaining notices through a connection
-  failure and delivering them after rebinding.
+  failure and delivering them after rebinding. In a live Herdr test, two worker
+  notices queued while the coordinator was closed. Both arrived once in the
+  resumed session after rebinding, and the queue drained.
 - Antigravity CLI 1.5.21 and LCU 0.16.0 verified Calculator input and read
   `12` from its display, then exercised a disposable iOS 27 SwiftUI app through
   Xcode Device Hub. The test observed the counter change from `0` to `1` and
@@ -37,26 +39,20 @@ source and wheel contents, license notices, and Git history for common secrets.
   `$summary`, and shell checks changed and reset the packaged AGY effort.
   `crew done` preserved the worktree when it contained screenshots.
 - An AppKit build running outside the Spotlight index was discovered by
-  StudentCrew, and LCU read its window. Locked-screen recovery and explicit
-  stop handling also have fixture coverage for the LCU-backed adapter.
+  StudentCrew, and LCU read its window.
+- While the Mac was locked, LCU could not read Calculator's window and
+  returned `cgWindowNotFound`. After unlock, the same worker read a fresh
+  app view and verified `28,361` on the Calculator display. An explicit
+  locked-screen response has separate fixture coverage.
+- Control–C interrupted an Antigravity worker in Herdr before its next
+  Calculator action. The adapter's automated tests verify that an explicit
+  native Stop response closes the Computer Use session.
 - Allowance checks used provider-reported balances. The current Kiro reader
   reports an unknown balance when the existing CLI identity is unavailable.
 
 The Kiro V3 launch arguments and automatic brief delivery have fixture
-coverage. A no-prompt startup on Kiro CLI 3.8.1 displayed Claude Opus 5.5
-and Trust All Tools. Its status bar settled on Medium after launch with
-`--effort xhigh`. Running `/effort xhigh` in that session set XHigh. A signed-in
-worker task still needs verification when Kiro credits are available.
-
-## Remaining macOS release checks
-
-- Exercise [locked-screen recovery and native Stop](COMPUTER_USE.md#manual-checks)
-  in a disposable Calculator test.
-- Restart the coordinator with a pending report. Run `crew rebind` and
-  verify the report arrives once in the resumed chat.
-- Run setup and launch the coordinator from a fresh macOS profile to check
-  first-run installation, sign-in and permission prompts.
-- Run one signed-in Kiro worker task when credits are available.
+coverage. A direct Kiro launch with the packaged arguments in a disposable
+directory confirmed Claude Opus 5.5 at XHigh. This check covered startup.
 
 ## Try the current checkout on a Mac
 
@@ -76,8 +72,7 @@ worker task still needs verification when Kiro credits are available.
    remains in the input. Afterward, send `$summary` to see the finished task.
    The [notification guide](NOTIFICATIONS.md#live-check-when-requested) covers
    restarting and rebinding a coordinator.
-5. Follow the [remaining macOS checks](#remaining-macos-release-checks).
-   Run `./bin/live-check --kiro` from a Herdr shell when your Kiro
-   allowance is available.
+5. To exercise a signed-in Kiro worker, run `./bin/live-check --kiro` from
+   a Herdr shell when your Kiro allowance is available.
 
 [Setup](SETUP.md) · [Computer Use](COMPUTER_USE.md) · [CI workflow](../.github/workflows/ci.yml)

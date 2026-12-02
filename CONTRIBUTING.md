@@ -37,7 +37,9 @@ The editable install is for development tools. At runtime, the `bin/` launchers 
 - Herdr manages worker sessions and state. The Codex queue delivers coordinator updates.
 - Tasks use Git worktrees and durable reports. A build's reviewer uses its worktree and writes a separate review report.
 - The watcher wakes the coordinator on events; it must not add periodic model check-ins.
-- Builds get an automatic AGY review by default. The user approves merges, and the coordinator pushes only with the user's permission. Workers leave their changes on local branches.
+- Builds get an automatic AGY review by default. The coordinator or an assigned
+  build worker can open a pull request within the project's push rules. The user
+  approves merges.
 - Permission defaults change only by an explicit maintainer decision. The Kiro profile explicitly grants workspace and tool trust for the worker session.
 - Preserve history, uncommitted edits, private local data and existing agent sessions.
 - Keep the student workflow focused: a single coordinator, visible workers,

@@ -91,12 +91,12 @@ and exact flow to test.
 
 ## Manual checks
 
-- **Locked screen.** Use a disposable Calculator task and agree on a pause
-  before the worker's next action. Lock the Mac with Control–Command–Q
-  during that pause. Let the worker attempt the agreed action while the
-  screen is locked, then unlock the Mac yourself. Check that the report
-  records the locked response, that the display did not change while
-  locked, and that the worker reads a fresh app view before continuing.
-- **Native Stop.** While a disposable test is active, use the macOS Computer
-  Use Stop control. Verify that the session ends, the worker reports the stop,
-  and the app receives no further worker actions.
+- **Lock and unlock.** Use a disposable Calculator task and pause the worker
+  before its next app view. Lock the Mac with Control–Command–Q, have the
+  worker attempt to read Calculator, then unlock the Mac yourself. Record
+  the actual tool response and verify that the worker reads a fresh app view
+  before continuing.
+- **Interrupt a worker.** Pause the worker before its next Calculator action
+  and press Control–C in the Antigravity worker tab. Verify that the turn
+  ends before the planned action. The automated suite separately checks
+  how the bridge handles an explicit native Stop response from LCU.
