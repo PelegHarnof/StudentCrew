@@ -11,7 +11,7 @@ Start with the [project overview and quick start](../README.md) or the
 | Commands for task work, summaries and diagnostics | [CLI reference](CLI.md) |
 | Automatic updates that preserve your unfinished input | [Notifications](NOTIFICATIONS.md) |
 | Kiro/AGY usage windows and dispatch checks | [Quota readers](QUOTAS.md) |
-| Native Mac, Simulator and Device Hub testing with AGY | [Computer Use](COMPUTER_USE.md) |
+| Optional Codex Computer Use with Antigravity | [Computer Use](COMPUTER_USE.md) |
 | What cleanup saves and how storage is bounded | [Report preservation](PRESERVATION.md) |
 | Exact worktree trust entries and settings backups | [AGY folder trust](AGY_TRUST.md) |
 | Real test results, fixture coverage and open gaps | [Validation evidence](LIVE_RESULTS.md) |
