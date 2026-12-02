@@ -57,4 +57,4 @@
 - AGY trust updates preserve symlinked settings. Catch-up flags builds whose
   automatic review failed to start.
 
-See the [validation guide](docs/LIVE_RESULTS.md) for platform coverage.
+See [platform support](docs/SETUP.md#platform-status) for coverage.

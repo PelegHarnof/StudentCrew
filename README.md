@@ -72,7 +72,7 @@ Tell the coordinator to change the model or effort for future workers.
 StudentCrew runs from a source checkout. The core workflow has been exercised
 live on Apple Silicon macOS. Linux and native Windows are covered by automated
 fixtures. Native Windows and Mac Computer Use are experimental.
-[Validation and support details](docs/LIVE_RESULTS.md).
+[Platform details](docs/SETUP.md#platform-status).
 
 ## Documentation
 

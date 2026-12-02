@@ -57,9 +57,7 @@ profiles need the exact `quota_group` from `crew quota`.
 ## Kiro worker permissions
 
 StudentCrew requests Claude Opus 5.5 at XHigh effort in a local Kiro V3
-session. The worker receives its brief once Herdr reports it ready. See the
-[Kiro startup check](LIVE_RESULTS.md#live-macos-checks) for the observed effort
-at startup.
+session. The worker receives its brief once Herdr reports it ready.
 
 - `--trust-workspace` skips the folder prompt for that launch and lets Kiro load
   the worktree’s configuration, including its hooks and MCP servers.
@@ -89,8 +87,7 @@ Antigravity falls back to its Default mode when Auto is unavailable for the
 account, platform or terminal sandbox. See
 [Google's execution modes](https://antigravity.google/docs/cli/modes/).
 In an interactive AGY worker, check the status bar or `/config` for the current
-mode. In CLI 1.5.21, headless `-p` can print a fallback warning before sign-in
-even when Auto takes effect afterward. See [live results](LIVE_RESULTS.md).
+mode.
 
 Set `trust_agy_worktrees` to `false` to require folder-trust prompts for each
 worktree. [AGY trust](AGY_TRUST.md) documents exact paths, backups and concurrency.
