@@ -35,9 +35,8 @@ The checks reduce mistakes; they do not establish that history is safe to make
 public in every respect. The owner should review what publication exposes,
 including Git author metadata.
 
-Check feature wording against [live results](LIVE_RESULTS.md), not only passing
-fixtures. Current live gaps are recorded there and in the README. An early
-preview must keep those limits visible rather than imply universal support.
+The initial release's live validation focuses on Apple Silicon macOS. Review
+the [live results](LIVE_RESULTS.md) to confirm what the release has exercised.
 Review setup's official installer links, configured model access and
 [student-program links](STUDENT_OFFERS.md) before each release.
 
@@ -48,11 +47,10 @@ require its checks to pass on that resulting commit. Review the changelog and
 update `pyproject.toml` and `src/student_crew/__init__.py` together if choosing a
 new version. Rebuild and recheck that exact candidate.
 
-Retain [upstream pins and notices](../third_party/README.md). Neither the
-proprietary Computer Use controller nor provider credentials belong in an
-artifact. Keep runtime prerequisites and MIT adaptation credits distinct.
+Retain [upstream pins and notices](../third_party/README.md). LCU and the
+ChatGPT Computer Use runtime are separate installations. Release artifacts
+contain the tracked StudentCrew sources and license notices.
 
-Changing repository visibility, creating a tag/release or publishing a package
-requires the owner's explicit instruction. Preparation does not authorize those
+Changing repository visibility or publishing a release requires owner approval. Preparation does not authorize those
 actions. Do not automate publishing from a pull request or from an unreviewed
 branch. No PyPI publication is part of the current distribution plan.

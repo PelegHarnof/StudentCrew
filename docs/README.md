@@ -15,7 +15,7 @@ Start with the [project overview and quick start](../README.md) or the
 | What cleanup saves and how storage is bounded | [Report preservation](PRESERVATION.md) |
 | Exact worktree trust entries and settings backups | [AGY folder trust](AGY_TRUST.md) |
 | Real test results, fixture coverage and open gaps | [Validation evidence](LIVE_RESULTS.md) |
-| Earlier shell and platform audit | [Portability history](PORTABILITY.md) |
+| Platform and shell support | [Platform notes](PORTABILITY.md) |
 | Optional vendor student programs | [Student access](STUDENT_OFFERS.md) |
 | Preparing a source release | [Maintainer release guide](RELEASING.md) |
 

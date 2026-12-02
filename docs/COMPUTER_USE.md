@@ -1,25 +1,42 @@
 # Native Mac app testing with AGY
 
-The experimental bridge connects AGY to the already-installed OpenAI macOS
-Computer Use controller. It uses the signed launcher technique from
-[Songkeys' MIT bridge](https://github.com/songkeys/claude-codex-computer-use), but adds per-task app selection,
-fresh-state checks and finite budgets. It does not start Codex chat/exec or a
-Codex model. AGY handles reasoning on its own allowance. A Codex coordinator still
-uses its allowance to dispatch and discuss results.
+StudentCrew uses [LCU](https://github.com/amontlabs/lcu) on Apple Silicon macOS
+to connect Antigravity to the installed ChatGPT Computer Use runtime. LCU
+handles the connection and Antigravity handles the test on its own allowance.
+The coordinator still uses its own allowance when you discuss or dispatch a
+task in Codex.
 
-The upstream technique and retained MIT notice are documented in
-[source acknowledgements](../third_party/README.md). The installed OpenAI
-applications are separate proprietary prerequisites and are not redistributed.
-This bridge is experimental third-party interoperability, not an official
-OpenAI integration or a promise of availability on every account or desktop app.
+## Install and check
 
-## Use
+In the ChatGPT desktop app on your Mac, select Codex and enable **Settings →
+Computer use → Any App**. Grant Screen Recording and Accessibility when
+macOS asks. Keep the Mac awake and unlocked while StudentCrew runs app tests.
+See [OpenAI’s Computer Use setup](https://learn.chatgpt.com/docs/computer-use#set-up-computer-use).
 
-Install/enable Computer Use through the Codex desktop app, then check:
+Download the Apple Silicon release archive and its matching SHA-256 file from
+[LCU releases](https://github.com/amontlabs/lcu/releases). StudentCrew was
+verified with LCU [v0.16.0](https://github.com/amontlabs/lcu/releases/tag/v0.16.0).
+Verify the checksum and extract the archive as described in
+[LCU's install guide](https://github.com/amontlabs/lcu/blob/v0.16.0/docs/INSTALLATION.md).
+From the extracted release directory, run:
+
+```sh
+./scripts/install.sh --runtime-only
+```
+
+Back in the StudentCrew checkout, check that LCU can connect:
 
 ```sh
 ./bin/crew computer doctor
 ```
+
+StudentCrew finds `lcu` on PATH or at `~/.local/share/lcu/current/bin/lcu`.
+Set `CREW_LCU` to the absolute executable path if you installed it elsewhere.
+The doctor checks tool discovery without a model prompt or an app action.
+
+## Test an app
+
+If StudentCrew cannot find a local development build, launch that build first.
 
 From the launched coordinator, dispatch an AGY test with exact app bundle IDs:
 
@@ -31,23 +48,29 @@ From the launched coordinator, dispatch an AGY test with exact app bundle IDs:
 ```
 
 Use `agy-unattended` only for a test the owner has authorized to skip AGY tool
-prompts; `agy` retains its normal approvals. Repeat `--computer-app` for additional
+prompts. The regular `agy` profile requests Antigravity Auto mode, where MCP
+calls may still ask for approval. Repeat `--computer-app` for additional
 apps involved in a test. Computer Use is attached only to AGY `test` tasks.
 
 The native MCP configuration lives inside `.crew/computer/.agents/` in that
 worker's worktree. AGY receives this as an extra workspace using `--add-dir`.
+StudentCrew registers both exact directories for AGY workspace trust so the
+interactive worker loads the selected tools. The worker receives a short
+startup prompt before the test brief so AGY can expose MCP tools that are
+missing on the first interactive turn. If you turn automatic trust off,
+review any prompts for both directories.
 StudentCrew creates a fresh `.crew/computer` directory and stops dispatch if
 that path already exists or `.crew` redirects outside the worktree.
 This uses [AGY's workspace MCP discovery](https://antigravity.google/docs/settings?tab=cli#other-configuration-files).
 Global MCP configuration and global approval defaults are not edited. Existing
 AGY MCP servers may also load; this bridge governs only its own tools.
 
-The worker observes app state, performs an action and observes again. The bridge
-exposes only known app tools with the selected bundle IDs. `list_apps` returns
-the task's app list, not recent app history. An exact native app-use consent may
-be accepted for an app already selected by the owner. Unknown forms, other apps
-and requests to change privacy settings are declined. OS permissions and the
-native controller's forbidden-app restrictions still apply.
+The worker observes app state, performs an action and observes again.
+StudentCrew exposes named tools bound to the selected bundle IDs and uses a
+fixed LCU operation for each one. `list_apps` returns the task's app list.
+For a recognized low-risk LCU approval for the exact app and operation,
+StudentCrew chooses **Allow once**. Other approval forms are declined. The
+runtime's forbidden-app rules and macOS privacy settings still apply.
 
 An idle controller is released after 60 seconds. The next action requires fresh
 state. Defaults are 1000 app calls and 8 hours per bridge process. Direct
@@ -55,33 +78,25 @@ state. Defaults are 1000 app calls and 8 hours per bridge process. Direct
 end that bridge session. A disconnected or timed-out action is never retried
 automatically, since it may already have happened.
 
-This is an app-scoping policy for the adapter, **not an OS sandbox for AGY**.
-Workers keep their existing shell/file permissions. The controller launches
-outside the Codex tool sandbox through its signed launcher. Its internal API
-can change; `computer doctor` verifies availability, not every app workflow.
+The app limit applies to StudentCrew's MCP tools. Antigravity keeps its
+configured shell and file permissions. LCU compatibility depends on your
+installed ChatGPT app version. Check the [validation record](LIVE_RESULTS.md)
+for verified flows.
 
-## Simulator and physical iPhone
+## Simulator
 
-Use the same general desktop controller; no mobile-specific MCP is required.
+Use `com.apple.iphonesimulator` for the standalone Simulator or
+`com.apple.dt.Devices` for Xcode 27 Device Hub. Provide the simulator, build
+and exact flow to test.
 
-- Simulator: select `com.apple.iphonesimulator` when the standalone Simulator is
-  installed. This Xcode 27 installation presents simulators in Device Hub instead;
-  use `com.apple.dt.Devices` there. Provide the device/build and exact flows.
-- Physical iPhone: Xcode's **Device Hub** (`com.apple.dt.Devices`) can show and
-  interact with a paired device through **View Screen**. This is distinct from
-  macOS iPhone Mirroring. Provide the intended device, app and test flow. Pairing,
-  device availability, OS versions and Apple's interaction restrictions apply.
+## Manual checks
 
-Apple documents the feature in
-[Interacting with your app in Device Hub](https://developer.apple.com/documentation/xcode/interacting-with-your-app-in-device-hub).
-The bridge does not install builds, pair phones or unlock devices on its own;
-the worker follows the specific test brief using available tools. Do not label
-phone-app flows tested merely because Device Hub is accessible.
-
-## Verified here
-
-The installed native controller performed Calculator input and result checks.
-AGY completed a real MCP-only `7+5 → 12` check and tested a disposable iOS 27
-SwiftUI app through Device Hub: two button clicks produced `Count: 2`, and Reset
-returned it to `Count: 0`. The owned test simulator was shut down and removed. See
-[validation results](LIVE_RESULTS.md) for the separate transport and device checks.
+- **Lock and unlock.** Use a disposable Calculator task and pause the worker
+  before its next app view. Lock the Mac with Control–Command–Q, have the
+  worker attempt to read Calculator, then unlock the Mac yourself. Record
+  the actual tool response and verify that the worker reads a fresh app view
+  before continuing.
+- **Interrupt a worker.** Pause the worker before its next Calculator action
+  and press Control–C in the Antigravity worker tab. Verify that the turn
+  ends before the planned action. The automated suite separately checks
+  how the bridge handles an explicit native Stop response from LCU.

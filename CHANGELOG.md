@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 ### Added
 
@@ -9,19 +9,36 @@
 - Separate authenticated Codex queue delivery for worker updates, preserving
   unfinished coordinator input and retaining failed deliveries for retry.
 - Recorded-state catch-up summaries for open work, reports, decisions and recent
-  completions, including report details retained after cleanup.
+  completions, including report details retained after cleanup. Use `$summary`
+  from the coordinator chat.
+- Local worker model and effort selection for future launches through
+  `crew models` or the coordinator.
 - Built-in Kiro/AGY allowance readers adapted from CodexBar. Known exhaustion
   stops dispatch; unknown values remain visible. No CodexBar app is required.
 - Immutable brief/report preservation before cleanup, capped at 128 MiB total
   and 256 KiB per file by default. Extra evidence requires preservation or an
   explicit discard; capacity failure leaves the worktree intact.
-- Experimental app-scoped native Mac Computer Use for AGY test tasks, adapted
-  from Songkeys' bridge. Includes fresh-state checks, budgets and release on
-  idle or termination; no Codex model is launched by the adapter.
+- Experimental app-scoped native Mac Computer Use for AGY test tasks through
+  LCU. Includes fresh-state checks, budgets and release on idle or termination.
 - Feature guides, source/license credits and repository release checks.
 - A mission document explaining the student workflow and scope for contributors.
 
+### Changed
+
+- Kiro workers use CLI V3 with Claude Opus 5.5 at XHigh effort, one-session workspace trust, and the existing Trust All Tools behavior.
+- The README leads with setup and links to Computer Use and permission details.
+- Regular AGY workers and reviewers request Antigravity Auto mode, with
+  Gemini 4 Hydrogen (High) as the packaged model.
+- The coordinator can open a PR or assign it to a build worker. Merges still
+  require owner approval.
+
 ### Fixed
+
+- Protect Git-ignored local files during ordinary worktree cleanup.
+- Preserve accepted notification delivery when a local event log write fails.
+- Load scoped LCU tools for interactive Antigravity tests after a startup turn
+  and register the exact MCP directory for workspace trust.
+- Discover running Mac development builds and require a fresh app state after a locked-screen response.
 
 - Premature missing-report notices when AGY is temporarily idle during background
   work; final reports now have a grace period and can recover late.
@@ -40,14 +57,4 @@
 - AGY trust updates preserve symlinked settings. Catch-up flags builds whose
   automatic review failed to start.
 
-### Validation
-
-Live evidence includes draft preservation, unattended wake-up, native queue
-restart/recovery, Kiro/AGY allowance reads, Calculator and an iOS Simulator app
-through Xcode Device Hub. A full interactive coordinator restart, the original
-paired-scout scenario after the fix, physical-phone app flows and clean-machine
-installs remain unverified live. [Detailed evidence](docs/LIVE_RESULTS.md).
-
-No release or tag has been published by this preparation. The source package
-currently identifies itself as `0.2.0`; choose the release version deliberately
-when following the [release guide](docs/RELEASING.md).
+See the [validation guide](docs/LIVE_RESULTS.md) for platform coverage.

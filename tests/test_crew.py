@@ -50,7 +50,11 @@ FAKE_HERDR = textwrap.dedent(r'''
         agent = next((a for a in s["agents"].values() if target in (a["name"], a["pane_id"])), None)
         if agent is None: fail("agent_not_found", target)
         agent.setdefault("prompts", []).append(args[3])
-        if agent["name"] != "coordinator": agent["agent_status"] = "working"
+        if "--wait" in args:
+            agent["completion_seq"] += 1
+            agent["agent_status"] = "done"
+        elif agent["name"] != "coordinator":
+            agent["agent_status"] = "working"
         out({"type": "agent_prompted", "agent": agent})
     if cmd == ["agent", "list"]:
         out({"type": "agent_list", "agents": list(s["agents"].values())})
@@ -271,14 +275,57 @@ def test_spawn_creates_branch_worktree_brief_and_starts_agent(env):
     assert "Fix the login bug" in brief and "{{" not in brief
     assert "/.crew/" in (repo / ".git" / "info" / "exclude").read_text()
     agent = fake.state["agents"]["kiro-build-login-fix"]
-    assert agent["argv"] == ["chat", "--model", "claude-opus-5.5", "--trust-all-tools"]
-    assert "login-fix.brief.md" in agent["prompts"][0]
+    assert agent["argv"] == [
+        "chat", "--v3", "--trust-workspace", "--model", "claude-opus-5.5",
+        "--effort", "xhigh", "--trust-all-tools",
+    ]
+    assert agent["prompts"] == [crew.kickoff(task)]
+    assert task["phase"] == "working"
     assert task["name"] == "kiro-build-login-fix"
     assert task["tab_label"] == "kiro-build-login-fix"
     tab_calls = fake.calls("tab", "create")
     assert tab_calls[0][tab_calls[0].index("--label") + 1] == "kiro-build-login-fix"
     assert crew.load("login-fix")["phase"] == "working"
     assert subprocess.run(["git", "-C", str(wt), "status", "--porcelain"], capture_output=True, text=True).stdout == ""
+
+
+def test_model_selection_affects_future_worker_launches_and_preserves_local_profiles(env, capsys):
+    crew, fake, repo = env
+    local = crew.home() / "config" / "agents.local.json"
+    override = {
+        "agents": {"kiro": {
+            "kind": "kiro",
+            "args": ["chat", "--trust-workspace", "--model=claude-opus-5.5", "--effort=xhigh", "--trust-all-tools"],
+            "start_timeout_ms": 12345,
+        }},
+        "trust_agy_worktrees": False,
+    }
+    local.write_text(json.dumps(override), encoding="utf-8")
+    initial = crew.spawn("initial", "kiro", str(repo), "build", "Check the old settings")
+    assert crew.main(["models", "--agent", "kiro", "--effort", "high"]) == 0
+    assert "claude-opus-5.5 · effort high" in capsys.readouterr().out
+    assert crew.main(["models", "--agent", "agy", "--effort", "xhigh"]) == 0
+    assert "gemini-4-hydrogen-xhigh · effort xhigh" in capsys.readouterr().out
+    assert crew.main(["models", "--agent", "agy", "--model", "claude-opus-5-5"]) == 2
+    assert "--quota-group" in capsys.readouterr().err
+
+    saved = json.loads(local.read_text(encoding="utf-8"))
+    assert saved.pop("models") == {
+        "kiro": {"effort": "high"},
+        "agy": {"model": "gemini-4-hydrogen-xhigh", "effort": "xhigh"},
+    }
+    assert saved == override
+    next_kiro = crew.spawn("next-kiro", "kiro", str(repo), "build", "Check the new settings")
+    next_agy = crew.spawn("next-agy", "agy", str(repo), "scout", "Read the README")
+    launched = fake.state["agents"]
+    assert "--effort=xhigh" in launched[initial["name"]]["argv"]
+    assert launched[next_kiro["name"]]["argv"] == [
+        "chat", "--trust-workspace", "--model=claude-opus-5.5", "--trust-all-tools", "--effort", "high",
+    ]
+    assert launched[next_agy["name"]]["argv"] == ["--mode=auto", "--model", "gemini-4-hydrogen-xhigh", "--effort", "xhigh"]
+    assert crew.config()["agents"]["agy-unattended"]["args"][1] == "gemini-4-hydrogen-high"
+    assert crew.main(["models", "--agent", "kiro", "--reset"]) == 0
+    assert crew.config()["agents"]["kiro"] == override["agents"]["kiro"]
 
 
 def test_spawn_refuses_outside_herdr_and_bad_ids(env, monkeypatch):
@@ -307,7 +354,9 @@ def test_build_finish_chains_to_agy_review_then_wakes_coordinator_once(env):
     assert reviewer["worktree"] == builder["worktree"] and not reviewer["owns_worktree"]
     assert reviewer["name"] == "agy-review-feat"
     assert reviewer["tab_label"] == "agy-review-feat"
-    assert fake.state["agents"]["agy-review-feat"]["argv"][:2] == ["--model", "gemini-3.8-flash-high"]
+    assert fake.state["agents"]["agy-review-feat"]["argv"] == [
+        "--model", "gemini-4-hydrogen-high", "--effort", "high", "--mode=auto",
+    ]
     assert coordinator_messages(fake) == []     # Codex is not woken between build and review
     write_report(reviewer, "Verdict: approve\n")
     fake.finish("agy-review-feat")
@@ -495,6 +544,24 @@ def test_archive_keeps_report_and_refuses_cleanup_over_budget(env, monkeypatch):
     assert "Keep this exact report" in crew.summary()
 
 
+def test_cleanup_keeps_ignored_local_files_outside_task_evidence(env):
+    crew, fake, repo = env
+    (repo / ".gitignore").write_text(".local-data/\n")
+    crew.git(repo, "add", ".gitignore")
+    crew.git(repo, "commit", "-m", "ignore local data")
+    task = crew.spawn("ignored-file", "agy", str(repo), "test", "Inspect the project")
+    cached = Path(task["worktree"]) / ".local-data" / "local.txt"
+    cached.parent.mkdir()
+    cached.write_text("keep this")
+    assert crew.git(task["worktree"], "status", "--porcelain") == ""
+    with pytest.raises(crew.CrewError, match="Git-ignored files outside .crew"):
+        crew.done(task["id"])
+    assert cached.read_text() == "keep this"
+    assert not fake.calls("tab", "close")
+    crew.done(task["id"], force=True)
+    assert not cached.exists()
+
+
 def test_cleanup_keeps_nonarchived_evidence_until_explicit_discard(env):
     crew, _, repo = env
     task = crew.spawn("evidence", "agy", str(repo), "scout", "Look")
@@ -621,7 +688,7 @@ def test_cleanup_retry_of_legacy_closed_task_needs_no_herdr(env):
 def test_computer_test_launch_uses_only_task_local_mcp_workspace(env, monkeypatch):
     from student_crew import computer
     crew, fake, repo = env
-    monkeypatch.setattr(computer, "paths", lambda: ("launcher", "client"))
+    monkeypatch.setattr(computer, "lcu_command", lambda: Path("fake-lcu"))
     monkeypatch.setattr(computer, "resolve_apps", lambda ids: {app: {"names": ["Calculator"]} for app in ids})
     with pytest.raises(crew.CrewError, match="AGY test"):
         crew.spawn("wrong", "kiro", str(repo), "test", "Look", computer_apps=["com.apple.calculator"])
@@ -631,8 +698,20 @@ def test_computer_test_launch_uses_only_task_local_mcp_workspace(env, monkeypatc
     directory = Path(task["worktree"]) / ".crew/computer"
     assert args[-2:] == ["--add-dir", str(directory)]
     assert "--settings" not in args
+    assert "--dangerously-skip-permissions" in args and "--mode=auto" not in args
     cfg = json.loads((directory / ".agents/mcp_config.json").read_text())
-    assert cfg["mcpServers"]["studentcrew-computer"]["args"][-2:] == ["--allow-app", "com.apple.calculator"]
+    server = cfg["mcpServers"]["studentcrew-computer"]
+    assert server["args"][-2:] == ["--allow-app", "com.apple.calculator"]
+    assert server["env"] == {"CREW_LCU": "fake-lcu"}
+    assert set(server["tools"]) == {*computer.OPERATIONS, "list_apps"}
+    assert all(tool == {"eager": True} for tool in server["tools"].values())
+    trusted = json.loads(crew.agy_settings_path().read_text())["trustedWorkspaces"]
+    assert trusted == [str(Path(task["worktree"])), str(directory)]
+    assert fake.state["agents"][task["name"]]["prompts"] == [
+        "Reply READY. This startup check needs no tools or actions.",
+        crew.kickoff(task),
+    ]
+    assert task["seq"] == 1
     assert "get_app_state before each action" in (Path(task["worktree"]) / ".crew/calculator.brief.md").read_text()
     crew.done("calculator")
 
@@ -641,7 +720,7 @@ def test_computer_test_launch_uses_only_task_local_mcp_workspace(env, monkeypatc
 def test_spawn_preserves_files_behind_repo_links(env, tmp_path, monkeypatch, linked_path):
     from student_crew import computer
     crew, fake, repo = env
-    monkeypatch.setattr(computer, "paths", lambda: ("launcher", "client"))
+    monkeypatch.setattr(computer, "lcu_command", lambda: Path("fake-lcu"))
     monkeypatch.setattr(computer, "resolve_apps", lambda ids: {app: {} for app in ids})
     outside = tmp_path / "existing"
     outside.mkdir()
@@ -1032,6 +1111,20 @@ def test_busy_coordinator_retries_and_preserves_outbox(env):
     crew.tick("w1:p0", crew.config())
     assert len(coordinator_messages(fake)) == 1
     assert json.loads((crew.state_dir() / "outbox.json").read_text()) == []
+
+
+def test_accepted_notice_is_not_resent_after_event_log_failure(env, monkeypatch):
+    crew, fake, _ = env
+    crew.notify("One accepted notice")
+
+    def unavailable(_item):
+        raise OSError("event log unavailable")
+
+    monkeypatch.setattr(crew, "record_event", unavailable)
+    with pytest.raises(OSError, match="event log unavailable"):
+        crew.deliver("w1:p0", [], crew.config())
+    assert not crew.deliver("w1:p0", [], crew.config())
+    assert coordinator_messages(fake) == ["[crew] One accepted notice"]
 
 
 def test_legacy_plain_string_outbox_entries(env):

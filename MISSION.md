@@ -31,4 +31,4 @@ them. Prefer fewer moving parts and clear evidence over a wider feature list.
 Kun Chen’s [Firstmate vision](https://github.com/kunchenguid/firstmate/blob/main/VISION.md)
 inspired the single-coordinator workflow. StudentCrew focuses that idea on a
 local Herdr setup with Codex, Kiro and Antigravity. See the [quick start](README.md#quick-start)
-and [project credits](README.md#credits-and-license).
+and [project credits](README.md#credits).
